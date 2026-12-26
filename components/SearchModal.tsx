@@ -2,12 +2,12 @@
 
 import { createClient } from '@/lib/supabase'
 import { useEffect, useState } from 'react'
-import { Search, FileText, CheckSquare, Bookmark, X } from 'lucide-react'
+import { Search, FileText, CheckSquare, Bookmark, X, ChefHat } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 
 type SearchResult = {
   id: string
-  type: 'note' | 'task' | 'bookmark'
+  type: 'note' | 'task' | 'bookmark' | 'recipe'
   title: string
   subtitle?: string
   url?: string
@@ -40,6 +40,7 @@ export default function SearchModal({ isOpen, onClose }: { isOpen: boolean; onCl
         supabase.from('notes').select('id, title, content').ilike('title', q).limit(5),
         supabase.from('tasks').select('id, title, description').ilike('title', q).limit(5),
         supabase.from('bookmarks').select('id, title, url').ilike('title', q).limit(5),
+        supabase.from('recipes').select('id, title, ingredients').ilike('title', q).limit(5),
       ])
 
       const combined: SearchResult[] = [
@@ -61,6 +62,12 @@ export default function SearchModal({ isOpen, onClose }: { isOpen: boolean; onCl
           title: b.title,
           subtitle: b.url,
           url: b.url,
+        })),
+        ...(recipes.data || []).map((r) => ({
+          id: r.id,
+          type: 'recipe' as const,
+          title: r.title,
+          subtitle: r.ingredients || 'Recipe',
         })),
       ]
       setResults(combined)

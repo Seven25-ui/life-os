@@ -10,10 +10,13 @@ import {
   TrendingUp,
   Sparkles,
   Clock,
-  Calendar,
+  Calendar as CalendarIcon,
   Target,
   BookOpen,
-  Flame
+  Flame,
+  ChefHat,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react'
 import Link from 'next/link'
 
@@ -27,13 +30,18 @@ export default function Dashboard() {
     goals: 0,
     journal: 0,
     habits: 0,
+    recipes: 0,
   })
   const [recentNotes, setRecentNotes] = useState<any[]>([])
   const [recentTasks, setRecentTasks] = useState<any[]>([])
+  const [calendarTasks, setCalendarTasks] = useState<any[]>([])
+  const [currentDate, setCurrentDate] = useState<Date | null>(null)
   const router = useRouter()
   const supabase = createClient()
 
   useEffect(() => {
+    setCurrentDate(new Date())
+
     const fetchData = async () => {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) {
@@ -49,8 +57,10 @@ export default function Dashboard() {
         goalsRes,
         journalRes,
         habitsRes,
+        recipesRes,
         recentNotesRes,
         recentTasksRes,
+        calendarTasksRes,
       ] = await Promise.all([
         supabase.from('notes').select('*', { count: 'exact', head: true }),
         supabase.from('tasks').select('*', { count: 'exact' }),
@@ -58,8 +68,10 @@ export default function Dashboard() {
         supabase.from('goals').select('*', { count: 'exact', head: true }),
         supabase.from('journal').select('*', { count: 'exact', head: true }),
         supabase.from('habits').select('*', { count: 'exact', head: true }),
+        supabase.from('recipes').select('*', { count: 'exact', head: true }),
         supabase.from('notes').select('id, title, created_at').order('created_at', { ascending: false }).limit(3),
         supabase.from('tasks').select('id, title, priority, completed').eq('completed', false).order('created_at', { ascending: false }).limit(3),
+        supabase.from('tasks').select('*').not('due_date', 'is', null),
       ])
 
       const allTasks = tasksRes.data || []
@@ -71,14 +83,37 @@ export default function Dashboard() {
         goals: goalsRes.count || 0,
         journal: journalRes.count || 0,
         habits: habitsRes.count || 0,
+        recipes: recipesRes.count || 0,
       })
       setRecentNotes(recentNotesRes.data || [])
       setRecentTasks(recentTasksRes.data || [])
+      setCalendarTasks(calendarTasksRes.data || [])
     }
     fetchData()
   }, [router, supabase])
 
-  if (!user) return <div className="p-8">Loading...</div>
+  if (!user || !currentDate) return <div className="p-8">Loading...</div>
+
+  // Mini Calendar Logic
+  const year = currentDate.getFullYear()
+  const month = currentDate.getMonth()
+  const firstDay = new Date(year, month, 1).getDay()
+  const daysInMonth = new Date(year, month + 1, 0).getDate()
+  const monthName = currentDate.toLocaleString('default', { month: 'long' })
+
+  const prevMonth = () => setCurrentDate(new Date(year, month - 1, 1))
+  const nextMonth = () => setCurrentDate(new Date(year, month + 1, 1))
+
+  const getDateStr = (day: number) =>
+    `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+
+  const hasTasksOnDay = (day: number) =>
+    calendarTasks.some((t) => t.due_date === getDateStr(day))
+
+  const isToday = (day: number) => {
+    const today = new Date()
+    return today.getDate() === day && today.getMonth() === month && today.getFullYear() === year
+  }
 
   return (
     <div className="max-w-6xl mx-auto">
@@ -129,8 +164,8 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* Secondary Stats (Goals, Journal, Habits, Calendar) */}
-      <div className="grid gap-6 md:grid-cols-4 mb-10">
+      {/* Secondary Stats (Goals, Journal, Habits, Recipes, Calendar) */}
+      <div className="grid gap-6 md:grid-cols-5 mb-10">
         <Link href="/goals" className="bg-[#1a1a25] border border-gray-800 rounded-2xl p-5 hover:border-purple-500/40 transition">
           <div className="flex items-center gap-3 mb-2">
             <Target className="text-purple-400" size={20} />
@@ -155,17 +190,26 @@ export default function Dashboard() {
           <p className="text-2xl font-bold">{stats.habits}</p>
         </Link>
 
+        <Link href="/recipes" className="bg-[#1a1a25] border border-gray-800 rounded-2xl p-5 hover:border-orange-500/40 transition">
+          <div className="flex items-center gap-3 mb-2">
+            <ChefHat className="text-orange-400" size={20} />
+            <span className="text-sm text-gray-400">Recipes</span>
+          </div>
+          <p className="text-2xl font-bold">{stats.recipes}</p>
+        </Link>
+
         <Link href="/calendar" className="bg-[#1a1a25] border border-gray-800 rounded-2xl p-5 hover:border-blue-500/40 transition">
           <div className="flex items-center gap-3 mb-2">
-            <Calendar className="text-blue-400" size={20} />
+            <CalendarIcon className="text-blue-400" size={20} />
             <span className="text-sm text-gray-400">Calendar</span>
           </div>
           <p className="text-2xl font-bold">View</p>
         </Link>
       </div>
 
-      {/* Recent Activity */}
-      <div className="grid gap-6 md:grid-cols-2">
+      {/* Bento Grid: Recent Notes + Active Tasks + Mini Calendar */}
+      <div className="grid gap-6 md:grid-cols-3">
+        {/* Recent Notes */}
         <div className="bg-[#1a1a25] border border-gray-800 rounded-2xl p-6">
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-lg font-semibold flex items-center gap-2">
@@ -187,6 +231,7 @@ export default function Dashboard() {
           )}
         </div>
 
+        {/* Active Tasks */}
         <div className="bg-[#1a1a25] border border-gray-800 rounded-2xl p-6">
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-lg font-semibold flex items-center gap-2">
@@ -206,6 +251,65 @@ export default function Dashboard() {
               ))}
             </div>
           )}
+        </div>
+
+        {/* Mini Calendar Widget */}
+        <div className="bg-[#1a1a25] border border-gray-800 rounded-2xl p-5">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-sm font-semibold flex items-center gap-2">
+              <CalendarIcon size={16} className="text-purple-400" />
+              {monthName} {year}
+            </h2>
+            <div className="flex gap-1">
+              <button onClick={prevMonth} className="p-1.5 rounded-lg bg-[#0f0f17] border border-gray-800 hover:border-gray-600 transition">
+                <ChevronLeft size={14} />
+              </button>
+              <button onClick={nextMonth} className="p-1.5 rounded-lg bg-[#0f0f17] border border-gray-800 hover:border-gray-600 transition">
+                <ChevronRight size={14} />
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-7 gap-1 text-center text-[10px] text-gray-500 mb-1">
+            {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, i) => (
+              <div key={i} className="font-semibold">{d}</div>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-7 gap-1">
+            {Array.from({ length: firstDay }).map((_, i) => (
+              <div key={`empty-${i}`} className="h-7" />
+            ))}
+
+            {Array.from({ length: daysInMonth }).map((_, i) => {
+              const day = i + 1
+              const today = isToday(day)
+              const hasTask = hasTasksOnDay(day)
+              return (
+                <Link
+                  key={day}
+                  href="/calendar"
+                  className={`h-7 rounded-lg flex items-center justify-center text-xs relative transition ${
+                    today
+                      ? 'bg-blue-500 text-white font-bold'
+                      : 'text-gray-300 hover:bg-gray-800'
+                  }`}
+                >
+                  {day}
+                  {hasTask && !today && (
+                    <span className="absolute bottom-0.5 w-1 h-1 rounded-full bg-purple-400" />
+                  )}
+                </Link>
+              )
+            })}
+          </div>
+
+          <Link
+            href="/calendar"
+            className="block text-center text-xs text-blue-400 hover:underline mt-4"
+          >
+            Open Full Calendar →
+          </Link>
         </div>
       </div>
     </div>

@@ -1,10 +1,10 @@
-'use client'
+﻿'use client'
 
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase'
 import { useEffect, useState } from 'react'
-import { LayoutDashboard, FileText, CheckSquare, Bookmark, LogOut, Search, Menu, X, Calendar, Target, BookOpen, Flame } from 'lucide-react'
+import { LayoutDashboard, FileText, CheckSquare, Bookmark, LogOut, Search, Menu, X, Calendar, Target, BookOpen, Flame, ChefHat, User } from 'lucide-react'
 import SearchModal from './SearchModal'
 
 export default function Sidebar() {
@@ -50,6 +50,8 @@ export default function Sidebar() {
     { href: '/goals', label: 'Goals', icon: Target },
     { href: '/journal', label: 'Journal', icon: BookOpen },
     { href: '/habits', label: 'Habits', icon: Flame },
+    { href: '/recipes', label: 'Recipes', icon: ChefHat },
+    { href: '/profile', label: 'Profile', icon: User },
   ]
 
   return (
