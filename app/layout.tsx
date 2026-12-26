@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   title: 'Life OS',
   description: 'Your personal all-in-one dashboard',
   icons: {
-    icon: '/icon.svg', // o '/favicon.ico' kung naa ka sa public folder
+    icon: '/icon.svg',
   },
 }
 

@@ -6,7 +6,6 @@ import { createClient } from '@/lib/supabase'
 import { useEffect, useState } from 'react'
 import { LayoutDashboard, FileText, CheckSquare, Bookmark, LogOut, Search, Menu, X, Calendar, Target, BookOpen, Flame } from 'lucide-react'
 import SearchModal from './SearchModal'
-import ThemeToggle from './ThemeToggle'
 
 export default function Sidebar() {
   const pathname = usePathname()
@@ -55,7 +54,6 @@ export default function Sidebar() {
 
   return (
     <>
-      {/* Mobile hamburger */}
       <button
         onClick={() => setMobileOpen(!mobileOpen)}
         className="md:hidden fixed top-4 left-4 z-50 bg-[#1a1a25] border border-gray-800 p-2 rounded-xl text-white"
@@ -63,7 +61,6 @@ export default function Sidebar() {
         {mobileOpen ? <X size={20} /> : <Menu size={20} />}
       </button>
 
-      {/* Overlay */}
       {mobileOpen && (
         <div
           className="md:hidden fixed inset-0 bg-black/60 z-30"
@@ -71,21 +68,17 @@ export default function Sidebar() {
         />
       )}
 
-      {/* Sidebar */}
       <aside
         className={`w-64 bg-[#14141f] border-r border-gray-800 min-h-screen p-6 flex flex-col justify-between fixed left-0 top-0 z-40 transition-transform duration-300 ${
           mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
         }`}
       >
         <div>
-          <div className="flex justify-between items-start mb-8">
-            <div>
-              <h1 className="text-2xl font-bold bg-gradient-to-r from-blue-400 to-purple-500 bg-clip-text text-transparent">
-                Life OS
-              </h1>
-              <p className="text-xs text-gray-500 mt-1">All-in-One Dashboard</p>
-            </div>
-            <ThemeToggle />
+          <div className="mb-8">
+            <h1 className="text-2xl font-bold bg-gradient-to-r from-blue-400 to-purple-500 bg-clip-text text-transparent">
+              Life OS
+            </h1>
+            <p className="text-xs text-gray-500 mt-1">All-in-One Dashboard</p>
           </div>
 
           <button
