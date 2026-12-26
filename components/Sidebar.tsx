@@ -1,0 +1,135 @@
+'use client'
+
+import Link from 'next/link'
+import { usePathname, useRouter } from 'next/navigation'
+import { createClient } from '@/lib/supabase'
+import { useEffect, useState } from 'react'
+import { LayoutDashboard, FileText, CheckSquare, Bookmark, LogOut, Search, Menu, X, Calendar, Target, BookOpen, Flame } from 'lucide-react'
+import SearchModal from './SearchModal'
+
+export default function Sidebar() {
+  const pathname = usePathname()
+  const router = useRouter()
+  const supabase = createClient()
+  const [email, setEmail] = useState('')
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [mobileOpen, setMobileOpen] = useState(false)
+
+  useEffect(() => {
+    supabase.auth.getUser().then(({ data }) => {
+      if (data.user?.email) setEmail(data.user.email)
+    })
+  }, [supabase])
+
+  useEffect(() => {
+    const handleKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setSearchOpen(true)
+      }
+    }
+    window.addEventListener('keydown', handleKey)
+    return () => window.removeEventListener('keydown', handleKey)
+  }, [])
+
+  useEffect(() => {
+    setMobileOpen(false)
+  }, [pathname])
+
+  const handleLogout = async () => {
+    await supabase.auth.signOut()
+    router.push('/')
+  }
+
+  const navItems = [
+    { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { href: '/notes', label: 'Notes', icon: FileText },
+    { href: '/tasks', label: 'Tasks', icon: CheckSquare },
+    { href: '/bookmarks', label: 'Bookmarks', icon: Bookmark },
+    { href: '/calendar', label: 'Calendar', icon: Calendar },
+    { href: '/goals', label: 'Goals', icon: Target },
+    { href: '/journal', label: 'Journal', icon: BookOpen },
+    { href: '/habits', label: 'Habits', icon: Flame },
+  ]
+
+  return (
+    <>
+      {/* Mobile hamburger */}
+      <button
+        onClick={() => setMobileOpen(!mobileOpen)}
+        className="md:hidden fixed top-4 left-4 z-50 bg-[#1a1a25] border border-gray-800 p-2 rounded-xl text-white"
+      >
+        {mobileOpen ? <X size={20} /> : <Menu size={20} />}
+      </button>
+
+      {/* Overlay */}
+      {mobileOpen && (
+        <div
+          className="md:hidden fixed inset-0 bg-black/60 z-30"
+          onClick={() => setMobileOpen(false)}
+        />
+      )}
+
+      {/* Sidebar */}
+      <aside
+        className={`w-64 bg-[#14141f] border-r border-gray-800 min-h-screen p-6 flex flex-col justify-between fixed left-0 top-0 z-40 transition-transform duration-300 ${
+          mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
+        }`}
+      >
+        <div>
+          <div className="mb-8">
+            <h1 className="text-2xl font-bold bg-gradient-to-r from-blue-400 to-purple-500 bg-clip-text text-transparent">
+              Life OS
+            </h1>
+            <p className="text-xs text-gray-500 mt-1">All-in-One Dashboard</p>
+          </div>
+
+          <button
+            onClick={() => setSearchOpen(true)}
+            className="w-full flex items-center justify-between bg-[#1a1a25] border border-gray-800 hover:border-gray-700 px-3 py-2.5 rounded-xl text-sm text-gray-400 mb-6 transition"
+          >
+            <span className="flex items-center gap-2">
+              <Search size={16} /> Search...
+            </span>
+            <kbd className="text-[10px] bg-gray-800 px-1.5 py-0.5 rounded text-gray-400">Ctrl K</kbd>
+          </button>
+
+          <nav className="space-y-2">
+            {navItems.map((item) => {
+              const Icon = item.icon
+              const active = pathname === item.href
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={`flex items-center gap-3 px-4 py-3 rounded-xl transition ${
+                    active
+                      ? 'bg-gradient-to-r from-blue-500/20 to-purple-500/20 text-white border border-blue-500/30'
+                      : 'text-gray-400 hover:bg-gray-800/50 hover:text-white'
+                  }`}
+                >
+                  <Icon size={20} />
+                  <span className="font-medium">{item.label}</span>
+                </Link>
+              )
+            })}
+          </nav>
+        </div>
+
+        <div className="border-t border-gray-800 pt-4">
+          <p className="text-xs text-gray-500 mb-1">Logged in as</p>
+          <p className="text-sm text-gray-300 truncate mb-3">{email}</p>
+          <button
+            onClick={handleLogout}
+            className="flex items-center gap-2 text-sm text-red-400 hover:text-red-300 transition"
+          >
+            <LogOut size={16} />
+            Logout
+          </button>
+        </div>
+      </aside>
+
+      <SearchModal isOpen={searchOpen} onClose={() => setSearchOpen(false)} />
+    </>
+  )
+}
