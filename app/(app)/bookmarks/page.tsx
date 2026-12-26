@@ -21,6 +21,8 @@ export default function Bookmarks() {
   const [description, setDescription] = useState('')
   const [tags, setTags] = useState('')
   const [editingId, setEditingId] = useState<string | null>(null)
+  const [filterTag, setFilterTag] = useState<string>('all')
+  const [sortBy, setSortBy] = useState<'newest' | 'oldest'>('newest')
   const [loading, setLoading] = useState(true)
   const [user, setUser] = useState<any>(null)
   const router = useRouter()
@@ -114,6 +116,16 @@ export default function Bookmarks() {
     toast.success('Bookmark deleted!')
   }
 
+  const allTags = Array.from(new Set(bookmarks.flatMap((b) => b.tags || [])))
+
+  const filteredBookmarks = bookmarks
+    .filter((b) => filterTag === 'all' || (b.tags && b.tags.includes(filterTag)))
+    .sort((a, b) => {
+      const dateA = new Date(a.created_at).getTime()
+      const dateB = new Date(b.created_at).getTime()
+      return sortBy === 'newest' ? dateB - dateA : dateA - dateB
+    })
+
   if (loading) return <div className="p-8 text-white bg-[#0f0f17] min-h-screen">Loading...</div>
 
   return (
@@ -180,11 +192,36 @@ export default function Bookmarks() {
         </div>
       </form>
 
+      {/* Filter + Sort */}
+      <div className="flex flex-wrap gap-3 mb-6">
+        <select
+          value={filterTag}
+          onChange={(e) => setFilterTag(e.target.value)}
+          className="bg-[#1a1a25] border border-gray-700 p-2.5 rounded-xl text-white text-sm focus:outline-none focus:border-orange-500"
+        >
+          <option value="all">All Tags</option>
+          {allTags.map((tag) => (
+            <option key={tag} value={tag}>#{tag}</option>
+          ))}
+        </select>
+
+        <select
+          value={sortBy}
+          onChange={(e) => setSortBy(e.target.value as 'newest' | 'oldest')}
+          className="bg-[#1a1a25] border border-gray-700 p-2.5 rounded-xl text-white text-sm focus:outline-none focus:border-orange-500"
+        >
+          <option value="newest">Newest first</option>
+          <option value="oldest">Oldest first</option>
+        </select>
+      </div>
+
       <div className="grid gap-4 md:grid-cols-2">
-        {bookmarks.length === 0 && (
-          <p className="text-gray-500 col-span-2 text-center py-8">Wala pa kay bookmarks. 🚀</p>
+        {filteredBookmarks.length === 0 && (
+          <p className="text-gray-500 col-span-2 text-center py-8">
+            {filterTag === 'all' ? 'Wala pa kay bookmarks. 🚀' : 'Walay bookmarks nga naay tag nga ito.'}
+          </p>
         )}
-        {bookmarks.map((b) => (
+        {filteredBookmarks.map((b) => (
           <div
             key={b.id}
             className="bg-[#1a1a25] border border-gray-800 p-5 rounded-2xl hover:border-orange-500/40 transition flex flex-col justify-between"
@@ -215,12 +252,13 @@ export default function Bookmarks() {
             {b.tags && b.tags.length > 0 && (
               <div className="mt-4 flex gap-2 flex-wrap">
                 {b.tags.map((tag, i) => (
-                  <span
+                  <button
                     key={i}
-                    className="text-xs bg-orange-500/10 text-orange-300 border border-orange-500/20 px-2.5 py-1 rounded-full"
+                    onClick={() => setFilterTag(tag)}
+                    className="text-xs bg-orange-500/10 text-orange-300 border border-orange-500/20 px-2.5 py-1 rounded-full hover:bg-orange-500/20 transition"
                   >
                     #{tag}
-                  </span>
+                  </button>
                 ))}
               </div>
             )}

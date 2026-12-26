@@ -19,6 +19,8 @@ export default function Notes() {
   const [content, setContent] = useState('')
   const [tags, setTags] = useState('')
   const [editingId, setEditingId] = useState<string | null>(null)
+  const [filterTag, setFilterTag] = useState<string>('all')
+  const [sortBy, setSortBy] = useState<'newest' | 'oldest'>('newest')
   const [loading, setLoading] = useState(true)
   const [user, setUser] = useState<any>(null)
   const router = useRouter()
@@ -115,6 +117,16 @@ export default function Notes() {
     toast.success('Note deleted!')
   }
 
+  const allTags = Array.from(new Set(notes.flatMap((n) => n.tags || [])))
+
+  const filteredNotes = notes
+    .filter((n) => filterTag === 'all' || (n.tags && n.tags.includes(filterTag)))
+    .sort((a, b) => {
+      const dateA = new Date(a.created_at).getTime()
+      const dateB = new Date(b.created_at).getTime()
+      return sortBy === 'newest' ? dateB - dateA : dateA - dateB
+    })
+
   if (loading) return <div className="p-8 text-white bg-[#0f0f17] min-h-screen">Loading...</div>
 
   return (
@@ -173,11 +185,36 @@ export default function Notes() {
         </div>
       </form>
 
+      {/* Filter + Sort */}
+      <div className="flex flex-wrap gap-3 mb-6">
+        <select
+          value={filterTag}
+          onChange={(e) => setFilterTag(e.target.value)}
+          className="bg-[#1a1a25] border border-gray-700 p-2.5 rounded-xl text-white text-sm focus:outline-none focus:border-blue-500"
+        >
+          <option value="all">All Tags</option>
+          {allTags.map((tag) => (
+            <option key={tag} value={tag}>#{tag}</option>
+          ))}
+        </select>
+
+        <select
+          value={sortBy}
+          onChange={(e) => setSortBy(e.target.value as 'newest' | 'oldest')}
+          className="bg-[#1a1a25] border border-gray-700 p-2.5 rounded-xl text-white text-sm focus:outline-none focus:border-blue-500"
+        >
+          <option value="newest">Newest first</option>
+          <option value="oldest">Oldest first</option>
+        </select>
+      </div>
+
       <div className="grid gap-4 md:grid-cols-2">
-        {notes.length === 0 && (
-          <p className="text-gray-500 col-span-2 text-center py-8">Wala pa kay notes. Maghimo og una! 🚀</p>
+        {filteredNotes.length === 0 && (
+          <p className="text-gray-500 col-span-2 text-center py-8">
+            {filterTag === 'all' ? 'Wala pa kay notes. Maghimo og una! 🚀' : 'Walay notes nga naay tag nga ito.'}
+          </p>
         )}
-        {notes.map((note) => (
+        {filteredNotes.map((note) => (
           <div
             key={note.id}
             className="bg-[#1a1a25] border border-gray-800 p-5 rounded-2xl hover:border-blue-500/50 transition flex flex-col justify-between"
@@ -201,12 +238,13 @@ export default function Notes() {
             {note.tags && note.tags.length > 0 && (
               <div className="mt-4 flex gap-2 flex-wrap">
                 {note.tags.map((tag, i) => (
-                  <span
+                  <button
                     key={i}
-                    className="text-xs bg-blue-500/10 text-blue-300 border border-blue-500/20 px-2.5 py-1 rounded-full"
+                    onClick={() => setFilterTag(tag)}
+                    className="text-xs bg-blue-500/10 text-blue-300 border border-blue-500/20 px-2.5 py-1 rounded-full hover:bg-blue-500/20 transition"
                   >
                     #{tag}
-                  </span>
+                  </button>
                 ))}
               </div>
             )}
