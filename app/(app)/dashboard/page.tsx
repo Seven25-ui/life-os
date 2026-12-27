@@ -22,6 +22,8 @@ import Link from 'next/link'
 
 export default function Dashboard() {
   const [user, setUser] = useState<any>(null)
+  const [displayName, setDisplayName] = useState('')
+  const [avatarUrl, setAvatarUrl] = useState('')
   const [stats, setStats] = useState({
     notes: 0,
     tasks: 0,
@@ -49,6 +51,12 @@ export default function Dashboard() {
         return
       }
       setUser(user)
+      const { data: profile } = await supabase.from('profiles').select('display_name, avatar_url, bio').eq('id', user.id).single()
+      if (profile) {
+        setDisplayName(profile.display_name || '')
+        setAvatarUrl(profile.avatar_url || '')
+      }
+      if (profile?.display_name) setDisplayName(profile.display_name)
 
       const [
         notesRes,
@@ -118,11 +126,25 @@ export default function Dashboard() {
   return (
     <div className="max-w-6xl mx-auto">
       {/* Header */}
-      <div className="mb-8">
-        <h1 className="text-4xl font-bold bg-gradient-to-r from-blue-400 to-purple-500 bg-clip-text text-transparent flex items-center gap-3">
-          Welcome back <Sparkles className="text-purple-400" size={32} />
-        </h1>
-        <p className="text-gray-400 mt-2">{user.email}</p>
+      <div className="mb-8 bg-[#1a1a25] border border-gray-800 rounded-3xl p-6 flex items-center justify-between gap-4">
+        <div className="flex items-center gap-4">
+          {avatarUrl ? (
+            <img src={avatarUrl} alt="Avatar" className="w-16 h-16 rounded-full object-cover border-2 border-blue-500/40" />
+          ) : (
+            <div className="w-16 h-16 rounded-full bg-gradient-to-r from-blue-500 to-purple-600 flex items-center justify-center text-2xl font-bold text-white">
+              {displayName ? displayName[0].toUpperCase() : user.email[0].toUpperCase()}
+            </div>
+          )}
+          <div>
+            <h1 className="text-3xl md:text-4xl font-bold bg-gradient-to-r from-blue-400 to-purple-500 bg-clip-text text-transparent flex items-center gap-2">
+              Welcome back, {displayName || user.email.split('@')[0]} <Sparkles className="text-purple-400" size={28} />
+            </h1>
+            <p className="text-gray-400 text-sm mt-1">{user.email}</p>
+          </div>
+        </div>
+        <Link href="/profile" className="hidden md:flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0f0f17] border border-gray-800 hover:border-blue-500/40 text-sm text-gray-300 transition">
+          Edit Profile
+        </Link>
       </div>
 
       {/* Main Stats */}
@@ -232,7 +254,7 @@ export default function Dashboard() {
             <Link href="/tasks" className="text-xs text-green-400 hover:underline">View all</Link>
           </div>
           {recentTasks.length === 0 ? (
-            <p className="text-sm text-gray-500">Wala na'y pending tasks. 🎉</p>
+            <p className="text-sm text-gray-500">Wala na'y pending tasks. </p>
           ) : (
             <div className="space-y-2">
               {recentTasks.map((t) => (
@@ -300,7 +322,7 @@ export default function Dashboard() {
             href="/calendar"
             className="block text-center text-xs text-blue-400 hover:underline mt-4"
           >
-            Open Full Calendar →
+            Open Full Calendar 
           </Link>
         </div>
       </div>

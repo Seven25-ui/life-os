@@ -12,13 +12,25 @@ export default function Sidebar() {
   const router = useRouter()
   const supabase = createClient()
   const [email, setEmail] = useState('')
+  const [avatarUrl, setAvatarUrl] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
 
   useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => {
-      if (data.user?.email) setEmail(data.user.email)
-    })
+    const fetchProfile = async () => {
+      const { data: { user } } = await supabase.auth.getUser()
+      if (!user) return
+
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('display_name, avatar_url')
+        .eq('id', user.id)
+        .single()
+
+      setEmail(profile?.display_name || user.email || '')
+      setAvatarUrl(profile?.avatar_url || '')
+    }
+    fetchProfile()
   }, [supabase])
 
   useEffect(() => {
@@ -117,8 +129,20 @@ export default function Sidebar() {
         </div>
 
         <div className="border-t border-gray-800 pt-4">
-          <p className="text-xs text-gray-500 mb-1">Logged in as</p>
-          <p className="text-sm text-gray-300 truncate mb-3">{email}</p>
+          <div className="flex items-center gap-3 mb-3">
+            {avatarUrl ? (
+              <img src={avatarUrl} alt="Avatar" className="w-9 h-9 rounded-full object-cover border border-blue-500/40" />
+            ) : (
+              <div className="w-9 h-9 rounded-full bg-gradient-to-r from-blue-500 to-purple-600 flex items-center justify-center text-sm font-bold text-white">
+                {email ? email[0].toUpperCase() : '?'}
+              </div>
+            )}
+            <div className="min-w-0">
+              <p className="text-xs text-gray-500">Logged in as</p>
+              <p className="text-sm text-gray-300 truncate">{email}</p>
+            </div>
+          </div>
+          
           <button
             onClick={handleLogout}
             className="flex items-center gap-2 text-sm text-red-400 hover:text-red-300 transition"
