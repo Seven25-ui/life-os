@@ -1,4 +1,4 @@
-﻿# Life OS - All-in-One Personal Dashboard
+# Life OS - All-in-One Personal Dashboard
 
 Modern, full-stack personal productivity dashboard built with Next.js 16, Supabase, and Tailwind CSS. Manage notes, tasks, bookmarks, calendar, goals, journal, habits, recipes, expenses, and profile in one place.
 
@@ -9,18 +9,17 @@ Modern, full-stack personal productivity dashboard built with Next.js 16, Supaba
 
 ## Screenshots
 
-Add screenshots inside `screenshots/` folder:
+| Dashboard | Calendar |
+|---|---|
+| ![Dashboard](screenshots/dashboard.png) | ![Calendar](screenshots/calendar.png) |
 
-- `screenshots/dashboard.png`
-- `screenshots/notes.png`
-- `screenshots/tasks.png`
-- `screenshots/calendar.png`
-- `screenshots/profile.png`
+| Notes | Tasks |
+|---|---|
+| ![Notes](screenshots/notes.png) | ![Tasks](screenshots/tasks.png) |
 
-Example markdown:
-
-    ![Dashboard](screenshots/dashboard.png)
-    ![Calendar](screenshots/calendar.png)
+| Profile |
+|---|
+| ![Profile](screenshots/profile.png) |
 
 ## Features
 
