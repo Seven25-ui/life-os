@@ -19,6 +19,7 @@ import {
   ChevronRight,
 } from 'lucide-react'
 import Link from 'next/link'
+import StoriesWidget from '@/components/StoriesWidget'
 
 export default function Dashboard() {
   const [user, setUser] = useState<any>(null)
@@ -326,6 +327,7 @@ export default function Dashboard() {
           </Link>
         </div>
       </div>
-    </div>
+    <StoriesWidget />
+</div>
   )
 }
