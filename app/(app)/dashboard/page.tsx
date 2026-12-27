@@ -165,7 +165,7 @@ export default function Dashboard() {
       </div>
 
       {/* Secondary Stats (Goals, Journal, Habits, Recipes, Calendar) */}
-      <div className="grid gap-6 md:grid-cols-5 mb-10">
+      <div className="grid gap-6 md:grid-cols-4 mb-10">
         <Link href="/goals" className="bg-[#1a1a25] border border-gray-800 rounded-2xl p-5 hover:border-purple-500/40 transition">
           <div className="flex items-center gap-3 mb-2">
             <Target className="text-purple-400" size={20} />
@@ -196,14 +196,6 @@ export default function Dashboard() {
             <span className="text-sm text-gray-400">Recipes</span>
           </div>
           <p className="text-2xl font-bold">{stats.recipes}</p>
-        </Link>
-
-        <Link href="/calendar" className="bg-[#1a1a25] border border-gray-800 rounded-2xl p-5 hover:border-blue-500/40 transition">
-          <div className="flex items-center gap-3 mb-2">
-            <CalendarIcon className="text-blue-400" size={20} />
-            <span className="text-sm text-gray-400">Calendar</span>
-          </div>
-          <p className="text-2xl font-bold">View</p>
         </Link>
       </div>
 
