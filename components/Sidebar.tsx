@@ -1,10 +1,14 @@
-'use client'
+﻿'use client'
 
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase'
 import { useEffect, useState } from 'react'
-import { LayoutDashboard, FileText, CheckSquare, Bookmark, LogOut, Search, Menu, X, Calendar, Target, BookOpen, Flame, ChefHat, User, Wallet, Gamepad2 } from 'lucide-react'
+import {
+  LayoutDashboard, FileText, CheckSquare, Bookmark, LogOut,
+  Search, Menu, X, Calendar, Target, BookOpen, Flame,
+  ChefHat, User, Wallet, Gamepad2, Disc3
+} from 'lucide-react'
 import SearchModal from './SearchModal'
 
 export default function Sidebar() {
@@ -63,9 +67,10 @@ export default function Sidebar() {
     { href: '/journal', label: 'Journal', icon: BookOpen },
     { href: '/habits', label: 'Habits', icon: Flame },
     { href: '/recipes', label: 'Recipes', icon: ChefHat },
-    { href: '/expenses', label: 'Expenses', icon: Wallet, Gamepad2 },
-    { href: '/profile', label: 'Profile', icon: User },
+    { href: '/expenses', label: 'Expenses', icon: Wallet },
     { href: '/games', label: 'Games', icon: Gamepad2 },
+    { href: '/music', label: 'Music', icon: Disc3 },
+    { href: '/profile', label: 'Profile', icon: User },
   ]
 
   return (
@@ -143,7 +148,6 @@ export default function Sidebar() {
               <p className="text-sm text-gray-300 truncate">{email}</p>
             </div>
           </div>
-          
           <button
             onClick={handleLogout}
             className="flex items-center gap-2 text-sm text-red-400 hover:text-red-300 transition"
