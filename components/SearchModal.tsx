@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 
 import { createClient } from '@/lib/supabase'
 import { useEffect, useState } from 'react'
@@ -36,7 +36,7 @@ export default function SearchModal({ isOpen, onClose }: { isOpen: boolean; onCl
       setLoading(true)
       const q = `%${query}%`
 
-      const [notes, tasks, bookmarks] = await Promise.all([
+      const [notes, tasks, bookmarks, recipes] = await Promise.all([
         supabase.from('notes').select('id, title, content').ilike('title', q).limit(5),
         supabase.from('tasks').select('id, title, description').ilike('title', q).limit(5),
         supabase.from('bookmarks').select('id, title, url').ilike('title', q).limit(5),
@@ -83,6 +83,8 @@ export default function SearchModal({ isOpen, onClose }: { isOpen: boolean; onCl
   const handleSelect = (r: SearchResult) => {
     if (r.type === 'bookmark' && r.url) {
       window.open(r.url, '_blank')
+    } else if (r.type === 'recipe') {
+      router.push('/recipes')
     } else {
       router.push(`/${r.type}s`)
     }
@@ -92,6 +94,7 @@ export default function SearchModal({ isOpen, onClose }: { isOpen: boolean; onCl
   const getIcon = (type: string) => {
     if (type === 'note') return <FileText size={18} className="text-blue-400" />
     if (type === 'task') return <CheckSquare size={18} className="text-green-400" />
+    if (type === 'recipe') return <ChefHat size={18} className="text-orange-400" />
     return <Bookmark size={18} className="text-orange-400" />
   }
 
@@ -109,7 +112,7 @@ export default function SearchModal({ isOpen, onClose }: { isOpen: boolean; onCl
           <input
             autoFocus
             type="text"
-            placeholder="Search notes, tasks, bookmarks..."
+            placeholder="Search notes, tasks, bookmarks, recipes..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             className="bg-transparent flex-1 text-white placeholder-gray-500 focus:outline-none"
