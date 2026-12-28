@@ -1,13 +1,13 @@
-'use client'
+﻿'use client'
 
 import { createClient } from '@/lib/supabase'
 import { useEffect, useState } from 'react'
-import { Search, FileText, CheckSquare, Bookmark, X, ChefHat } from 'lucide-react'
+import { Search, FileText, CheckSquare, Bookmark, X, ChefHat, Wallet, Disc3 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 
 type SearchResult = {
   id: string
-  type: 'note' | 'task' | 'bookmark' | 'recipe'
+  type: 'note' | 'task' | 'bookmark' | 'recipe' | 'expense' | 'music'
   title: string
   subtitle?: string
   url?: string
@@ -36,38 +36,33 @@ export default function SearchModal({ isOpen, onClose }: { isOpen: boolean; onCl
       setLoading(true)
       const q = `%${query}%`
 
-      const [notes, tasks, bookmarks, recipes] = await Promise.all([
+      const [notes, tasks, bookmarks, recipes, expenses, music] = await Promise.all([
         supabase.from('notes').select('id, title, content').ilike('title', q).limit(5),
         supabase.from('tasks').select('id, title, description').ilike('title', q).limit(5),
         supabase.from('bookmarks').select('id, title, url').ilike('title', q).limit(5),
         supabase.from('recipes').select('id, title, ingredients').ilike('title', q).limit(5),
+        supabase.from('expenses').select('id, title, category').ilike('title', q).limit(5),
+        supabase.from('music').select('id, title, artist').ilike('title', q).limit(5),
       ])
 
       const combined: SearchResult[] = [
         ...(notes.data || []).map((n) => ({
-          id: n.id,
-          type: 'note' as const,
-          title: n.title,
-          subtitle: n.content || 'Note',
+          id: n.id, type: 'note' as const, title: n.title, subtitle: n.content || 'Note',
         })),
         ...(tasks.data || []).map((t) => ({
-          id: t.id,
-          type: 'task' as const,
-          title: t.title,
-          subtitle: t.description || 'Task',
+          id: t.id, type: 'task' as const, title: t.title, subtitle: t.description || 'Task',
         })),
         ...(bookmarks.data || []).map((b) => ({
-          id: b.id,
-          type: 'bookmark' as const,
-          title: b.title,
-          subtitle: b.url,
-          url: b.url,
+          id: b.id, type: 'bookmark' as const, title: b.title, subtitle: b.url, url: b.url,
         })),
         ...(recipes.data || []).map((r) => ({
-          id: r.id,
-          type: 'recipe' as const,
-          title: r.title,
-          subtitle: r.ingredients || 'Recipe',
+          id: r.id, type: 'recipe' as const, title: r.title, subtitle: r.ingredients || 'Recipe',
+        })),
+        ...(expenses.data || []).map((e) => ({
+          id: e.id, type: 'expense' as const, title: e.title, subtitle: e.category || 'Expense',
+        })),
+        ...(music.data || []).map((m) => ({
+          id: m.id, type: 'music' as const, title: m.title, subtitle: m.artist || 'Music',
         })),
       ]
       setResults(combined)
@@ -81,13 +76,11 @@ export default function SearchModal({ isOpen, onClose }: { isOpen: boolean; onCl
   if (!isOpen) return null
 
   const handleSelect = (r: SearchResult) => {
-    if (r.type === 'bookmark' && r.url) {
-      window.open(r.url, '_blank')
-    } else if (r.type === 'recipe') {
-      router.push('/recipes')
-    } else {
-      router.push(`/${r.type}s`)
-    }
+    if (r.type === 'bookmark' && r.url) window.open(r.url, '_blank')
+    else if (r.type === 'recipe') router.push('/recipes')
+    else if (r.type === 'expense') router.push('/expenses')
+    else if (r.type === 'music') router.push('/music')
+    else router.push(`/${r.type}s`)
     onClose()
   }
 
@@ -95,12 +88,14 @@ export default function SearchModal({ isOpen, onClose }: { isOpen: boolean; onCl
     if (type === 'note') return <FileText size={18} className="text-blue-400" />
     if (type === 'task') return <CheckSquare size={18} className="text-green-400" />
     if (type === 'recipe') return <ChefHat size={18} className="text-orange-400" />
+    if (type === 'expense') return <Wallet size={18} className="text-emerald-400" />
+    if (type === 'music') return <Disc3 size={18} className="text-purple-400" />
     return <Bookmark size={18} className="text-orange-400" />
   }
 
   return (
     <div
-      className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-start justify-center pt-24 px-4"
+      className="fixed inset-0 bg-black/70 backdrop-blur-sm z-[9999] flex items-start justify-center pt-24 px-4"
       onClick={onClose}
     >
       <div
@@ -112,7 +107,7 @@ export default function SearchModal({ isOpen, onClose }: { isOpen: boolean; onCl
           <input
             autoFocus
             type="text"
-            placeholder="Search notes, tasks, bookmarks, recipes..."
+            placeholder="Search notes, tasks, bookmarks, recipes, expenses, music..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             className="bg-transparent flex-1 text-white placeholder-gray-500 focus:outline-none"
@@ -125,9 +120,7 @@ export default function SearchModal({ isOpen, onClose }: { isOpen: boolean; onCl
         <div className="max-h-96 overflow-y-auto p-2">
           {loading && <p className="text-center text-gray-500 py-4 text-sm">Searching...</p>}
           {!loading && query && results.length === 0 && (
-            <p className="text-center text-gray-500 py-4 text-sm">
-              Walay nakit-an para sa "{query}"
-            </p>
+            <p className="text-center text-gray-500 py-4 text-sm">No results found.</p>
           )}
           {results.map((r) => (
             <button
