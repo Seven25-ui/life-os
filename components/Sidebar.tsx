@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
@@ -15,8 +15,8 @@ export default function Sidebar() {
   const pathname = usePathname()
   const router = useRouter()
   const supabase = createClient()
-  const [email, setEmail] = useState('')
-  const [avatarUrl, setAvatarUrl] = useState('')
+  const [name, setName] = useState('')
+  const [avatar, setAvatar] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
 
@@ -31,8 +31,8 @@ export default function Sidebar() {
         .eq('id', user.id)
         .single()
 
-      setEmail(profile?.display_name || user.email || '')
-      setAvatarUrl(profile?.avatar_url || '')
+      setName(profile?.display_name || user.email || '')
+      setAvatar(profile?.avatar_url || '')
     }
     fetchProfile()
   }, [supabase])
@@ -90,7 +90,7 @@ export default function Sidebar() {
       )}
 
       <aside
-        className={`w-64 bg-[#14141f] border-r border-gray-800 min-h-screen p-6 flex flex-col justify-between fixed left-0 top-0 z-40 transition-transform duration-300 ${
+        className={`w-64 bg-[#14141f] border-r border-gray-800 h-screen overflow-y-auto p-6 flex flex-col justify-between fixed left-0 top-0 z-40 transition-transform duration-300 ${
           mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
         }`}
       >
@@ -134,18 +134,18 @@ export default function Sidebar() {
           </nav>
         </div>
 
-        <div className="border-t border-gray-800 pt-4">
+        <div className="border-t border-gray-800 pt-4 flex-shrink-0">
           <div className="flex items-center gap-3 mb-3">
-            {avatarUrl ? (
-              <img src={avatarUrl} alt="Avatar" className="w-9 h-9 rounded-full object-cover border border-blue-500/40" />
+            {avatar ? (
+              <img src={avatar} alt="Avatar" className="w-9 h-9 rounded-full object-cover border border-blue-500/40" />
             ) : (
               <div className="w-9 h-9 rounded-full bg-gradient-to-r from-blue-500 to-purple-600 flex items-center justify-center text-sm font-bold text-white">
-                {email ? email[0].toUpperCase() : '?'}
+                {name ? name[0].toUpperCase() : '?'}
               </div>
             )}
             <div className="min-w-0">
               <p className="text-xs text-gray-500">Logged in as</p>
-              <p className="text-sm text-gray-300 truncate">{email}</p>
+              <p className="text-sm text-gray-300 truncate">{name}</p>
             </div>
           </div>
           <button
