@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 
-const MODES = ['Bars', 'Waves', 'Particles']
+const MODES = ['Bars', 'Waves', 'Particles', 'Spiral']
 const pick = (not: number) => (not + 1 + Math.floor(Math.random() * (MODES.length - 1))) % MODES.length
 
 export default function Visualizer({ playing, trackId }: { playing: boolean; trackId?: string }) {
@@ -24,7 +24,7 @@ export default function Visualizer({ playing, trackId }: { playing: boolean; tra
 
     const draw = () => {
       energy += ((playing ? 1 : 0.08) - energy) * 0.05
-      t += 0.02 * energy + 0.003
+      t += 0.007 * energy + 0.001
       ctx.fillStyle = 'rgba(15, 15, 23, 0.25)'
       ctx.fillRect(0, 0, W, H)
       const level = (i: number) =>
@@ -48,7 +48,7 @@ export default function Visualizer({ playing, trackId }: { playing: boolean; tra
           ctx.lineWidth = 2
           ctx.stroke()
         }
-      } else {
+      } else if (mode === 2) {
         seed.forEach((s, i) => {
           const a = t * (0.3 + s) + i
           const r = 30 + s * 120 + level(i) * 90
@@ -57,6 +57,16 @@ export default function Visualizer({ playing, trackId }: { playing: boolean; tra
           ctx.fillStyle = `hsl(${hue + i * 4}, 90%, 65%)`
           ctx.fill()
         })
+      }
+      if (mode === 3) {
+        for (let i = 0; i < 180; i++) {
+          const a = i * 0.21 + t * 1.5
+          const r = 6 + i * 0.8 + level(i % 64) * 18
+          ctx.beginPath()
+          ctx.arc(W / 2 + Math.cos(a) * r, H / 2 + Math.sin(a) * r, 1.5 + i * 0.015 + level(i % 64) * 4, 0, Math.PI * 2)
+          ctx.fillStyle = `hsl(${hue + i * 2}, 90%, 65%)`
+          ctx.fill()
+        }
       }
       frame = requestAnimationFrame(draw)
     }
