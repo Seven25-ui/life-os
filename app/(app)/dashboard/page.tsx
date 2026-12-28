@@ -7,7 +7,7 @@ import {
   FileText,
   CheckSquare,
   Bookmark,
-  TrendingUp,
+ 
   Clock,
   Calendar as CalendarIcon,
   Target,
@@ -18,6 +18,7 @@ import {
   ChevronRight,
 } from 'lucide-react'
 import Link from 'next/link'
+import TodayPanel from '@/components/TodayPanel'
 import StoriesWidget from '@/components/StoriesWidget'
 
 export default function Dashboard() {
@@ -35,9 +36,9 @@ export default function Dashboard() {
     recipes: 0,
   })
   const [recentNotes, setRecentNotes] = useState<any[]>([])
-  const [recentTasks, setRecentTasks] = useState<any[]>([])
   const [calendarTasks, setCalendarTasks] = useState<any[]>([])
   const [currentDate, setCurrentDate] = useState<Date | null>(null)
+  const [refresh, setRefresh] = useState(0)
   const router = useRouter()
   const supabase = createClient()
 
@@ -56,6 +57,7 @@ export default function Dashboard() {
         setDisplayName(profile.display_name || '')
         setAvatarUrl(profile.avatar_url || '')
       }
+      if (profile?.display_name) setDisplayName(profile.display_name)
 
       const [
         notesRes,
@@ -66,7 +68,6 @@ export default function Dashboard() {
         habitsRes,
         recipesRes,
         recentNotesRes,
-        recentTasksRes,
         calendarTasksRes,
       ] = await Promise.all([
         supabase.from('notes').select('*', { count: 'exact', head: true }),
@@ -77,7 +78,6 @@ export default function Dashboard() {
         supabase.from('habits').select('*', { count: 'exact', head: true }),
         supabase.from('recipes').select('*', { count: 'exact', head: true }),
         supabase.from('notes').select('id, title, created_at').order('created_at', { ascending: false }).limit(3),
-        supabase.from('tasks').select('id, title, priority, completed').eq('completed', false).order('created_at', { ascending: false }).limit(3),
         supabase.from('tasks').select('*').not('due_date', 'is', null),
       ])
 
@@ -93,11 +93,10 @@ export default function Dashboard() {
         recipes: recipesRes.count || 0,
       })
       setRecentNotes(recentNotesRes.data || [])
-      setRecentTasks(recentTasksRes.data || [])
       setCalendarTasks(calendarTasksRes.data || [])
     }
     fetchData()
-  }, [router, supabase])
+  }, [router, supabase, refresh])
 
   if (!user || !currentDate) return <div className="p-8">Loading...</div>
 
@@ -155,36 +154,35 @@ export default function Dashboard() {
             </div>
           </div>
           <div className="flex md:flex-col gap-2">
-            <Link href="/tasks" className="rounded-xl bg-white px-4 py-2 text-sm font-semibold text-gray-900 text-center hover:bg-purple-100 transition">Add task</Link>
-            <Link href="/notes" className="rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-sm text-white text-center hover:bg-white/20 transition">Write note</Link>
             <Link href="/profile" className="rounded-xl border border-white/20 px-4 py-2 text-sm text-gray-200 text-center hover:bg-white/10 transition">Edit profile</Link>
           </div>
         </div>
       </div>
 
+      <TodayPanel onTaskAdded={() => setRefresh(n => n + 1)} />
+
       {/* Stat cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-10">
+      <div className="grid grid-cols-4 md:grid-cols-8 mb-8 rounded-2xl border border-gray-800 bg-[#1a1a25]/70 p-2">
         {[
-          { label: 'Notes', value: stats.notes, href: '/notes', Icon: FileText, tone: 'from-blue-500/25 border-blue-500/30', color: 'text-blue-400' },
-          { label: 'Pending tasks', value: stats.activeTasks, href: '/tasks', Icon: CheckSquare, tone: 'from-green-500/25 border-green-500/30', color: 'text-green-400' },
-          { label: 'Completed tasks', value: stats.tasks - stats.activeTasks, href: '/tasks', Icon: CheckSquare, tone: 'from-yellow-500/25 border-yellow-500/30', color: 'text-yellow-400' },
-          { label: 'Bookmarks', value: stats.bookmarks, href: '/bookmarks', Icon: Bookmark, tone: 'from-orange-500/25 border-orange-500/30', color: 'text-orange-400' },
-          { label: 'Goals', value: stats.goals, href: '/goals', Icon: Target, tone: 'from-purple-500/25 border-purple-500/30', color: 'text-purple-400' },
-          { label: 'Journal', value: stats.journal, href: '/journal', Icon: BookOpen, tone: 'from-pink-500/25 border-pink-500/30', color: 'text-pink-400' },
-          { label: 'Habits', value: stats.habits, href: '/habits', Icon: Flame, tone: 'from-red-500/25 border-red-500/30', color: 'text-red-400' },
-          { label: 'Recipes', value: stats.recipes, href: '/recipes', Icon: ChefHat, tone: 'from-teal-500/25 border-teal-500/30', color: 'text-teal-400' },
-        ].map(({ label, value, href, Icon, tone, color }) => (
-          <Link key={label} href={href} className={`group relative overflow-hidden rounded-2xl border bg-gradient-to-br ${tone} to-[#1a1a25] p-5 transition hover:-translate-y-1 hover:shadow-xl`}>
-            <Icon size={88} className={`absolute -right-4 -bottom-4 opacity-15 transition group-hover:scale-110 ${color}`} />
-            <Icon size={22} className={color} />
-            <p className="mt-3 text-4xl font-bold text-white">{value}</p>
-            <p className="text-sm text-gray-300">{label}</p>
+          { label: 'Notes', value: stats.notes, href: '/notes', Icon: FileText, color: 'text-blue-400' },
+          { label: 'Pending', value: stats.activeTasks, href: '/tasks', Icon: CheckSquare, color: 'text-green-400' },
+          { label: 'Done', value: stats.tasks - stats.activeTasks, href: '/tasks', Icon: CheckSquare, color: 'text-yellow-400' },
+          { label: 'Bookmarks', value: stats.bookmarks, href: '/bookmarks', Icon: Bookmark, color: 'text-orange-400' },
+          { label: 'Goals', value: stats.goals, href: '/goals', Icon: Target, color: 'text-purple-400' },
+          { label: 'Journal', value: stats.journal, href: '/journal', Icon: BookOpen, color: 'text-pink-400' },
+          { label: 'Habits', value: stats.habits, href: '/habits', Icon: Flame, color: 'text-red-400' },
+          { label: 'Recipes', value: stats.recipes, href: '/recipes', Icon: ChefHat, color: 'text-teal-400' },
+        ].map(({ label, value, href, Icon, color }) => (
+          <Link key={label} href={href} title={label} className="group flex flex-col items-center gap-1 rounded-xl py-3 transition hover:bg-white/5">
+            <Icon size={20} className={`transition group-hover:scale-125 ${color}`} />
+            <p className={`text-xl font-bold ${value ? 'text-white' : 'text-gray-600'}`}>{value || '+'}</p>
+            <p className="text-[11px] text-gray-400 text-center">{label}</p>
           </Link>
         ))}
       </div>
 
       {/* Bento Grid: Recent Notes + Active Tasks + Mini Calendar */}
-      <div className="grid gap-6 md:grid-cols-3">
+      <div className="grid gap-6 md:grid-cols-2">
         {/* Recent Notes */}
         <div className="bg-[#1a1a25] border border-gray-800 rounded-2xl p-6">
           <div className="flex items-center justify-between mb-4">
@@ -194,35 +192,17 @@ export default function Dashboard() {
             <Link href="/notes" className="text-xs text-blue-400 hover:underline">View all</Link>
           </div>
           {recentNotes.length === 0 ? (
-            <p className="text-sm text-gray-500">Wala pa kay notes.</p>
+            <div className="py-6 text-center">
+              <FileText size={36} className="mx-auto mb-2 text-gray-600" />
+              <p className="mb-3 text-sm text-gray-500">Wala pa kay notes.</p>
+              <Link href="/notes" className="inline-block rounded-xl border border-purple-500/40 bg-purple-500/10 px-4 py-2 text-sm text-purple-300 hover:bg-purple-500/20 transition">Write note</Link>
+            </div>
           ) : (
             <div className="space-y-2">
               {recentNotes.map((n) => (
                 <Link key={n.id} href="/notes" className="block p-3 rounded-xl bg-[#0f0f17] border border-gray-800 hover:border-blue-500/40 transition">
                   <p className="text-sm text-white font-medium truncate">{n.title}</p>
                   <p className="text-xs text-gray-500 mt-0.5">{new Date(n.created_at).toLocaleDateString()}</p>
-                </Link>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Active Tasks */}
-        <div className="bg-[#1a1a25] border border-gray-800 rounded-2xl p-6">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-lg font-semibold flex items-center gap-2">
-              <TrendingUp size={18} className="text-green-400" /> Active Tasks
-            </h2>
-            <Link href="/tasks" className="text-xs text-green-400 hover:underline">View all</Link>
-          </div>
-          {recentTasks.length === 0 ? (
-            <p className="text-sm text-gray-500">Wala na&apos;y pending tasks.</p>
-          ) : (
-            <div className="space-y-2">
-              {recentTasks.map((t) => (
-                <Link key={t.id} href="/tasks" className="block p-3 rounded-xl bg-[#0f0f17] border border-gray-800 hover:border-green-500/40 transition">
-                  <p className="text-sm text-white font-medium truncate">{t.title}</p>
-                  <p className="text-xs text-gray-500 mt-0.5 capitalize">Priority: {t.priority}</p>
                 </Link>
               ))}
             </div>
@@ -280,12 +260,15 @@ export default function Dashboard() {
             })}
           </div>
 
-          <Link href="/calendar" className="block text-center text-xs text-blue-400 hover:underline mt-4">
-            Open Full Calendar
+          <Link
+            href="/calendar"
+            className="block text-center text-xs text-blue-400 hover:underline mt-4"
+          >
+            Open Full Calendar 
           </Link>
         </div>
       </div>
-      <StoriesWidget />
-    </div>
+    <StoriesWidget />
+</div>
   )
 }

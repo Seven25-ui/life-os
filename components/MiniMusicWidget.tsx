@@ -25,7 +25,7 @@ const formatTime = (sec: number) => {
 
 export default function MiniMusicWidget() {
   const pathname = usePathname()
-  const [isMinimized, setIsMinimized] = useState(false)
+  const [isMinimized, setIsMinimized] = useState(true)
   const {
     tracks, currentIndex, isPlaying, isShuffle, isRepeat, progress, duration, volume,
     togglePlay, nextTrack, prevTrack, setIsShuffle, setIsRepeat, setProgress, setVolume, currentTrack
@@ -40,7 +40,7 @@ export default function MiniMusicWidget() {
   const cover = ytId ? `https://img.youtube.com/vi/${ytId}/default.jpg` : currentTrack.cover_url
 
   return (
-    <div className="fixed bottom-4 right-4 z-50 w-80">
+    <div className="fixed bottom-4 right-4 z-50 w-64">
       {isMinimized ? (
         <button onClick={() => setIsMinimized(false)} className="bg-gradient-to-r from-purple-600 to-pink-600 text-white p-3 rounded-full shadow-2xl hover:scale-105 transition ml-auto block">
           <Music size={20} />
@@ -72,7 +72,8 @@ export default function MiniMusicWidget() {
                 setProgress(val)
                 // actual seek handled in provider via setProgress or direct
               }}
-              className="w-full accent-purple-500 cursor-pointer h-1"
+              style={{ background: `linear-gradient(to right, #a855f7 ${(progress / (duration || 100)) * 100}%, #2a2a3a ${(progress / (duration || 100)) * 100}%)` }}
+              className="w-full cursor-pointer h-1 appearance-none rounded-full [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-purple-400"
             />
             <div className="flex justify-between text-[10px] text-gray-500 mt-0.5">
               <span>{formatTime(progress)}</span>
@@ -118,7 +119,8 @@ export default function MiniMusicWidget() {
               step={0.01}
               value={volume}
               onChange={(e) => setVolume(Number(e.target.value))}
-              className="flex-1 accent-purple-500 h-1 cursor-pointer"
+              style={{ background: `linear-gradient(to right, #a855f7 ${volume * 100}%, #2a2a3a ${volume * 100}%)` }}
+              className="flex-1 h-1 cursor-pointer appearance-none rounded-full [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-purple-400"
             />
           </div>
         </div>

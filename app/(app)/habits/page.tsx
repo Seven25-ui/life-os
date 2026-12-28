@@ -56,12 +56,12 @@ export default function HabitsPage() {
   }
 
   const markDone = async (habit: Habit) => {
-    const today = new Date().toISOString().split('T')[0]
+    const today = new Date().toLocaleDateString('en-CA')
     if (habit.last_completed === today) {
       toast.info('Na-mark na ni karon!')
       return
     }
-    const newStreak = habit.streak + 1
+    const newStreak = habit.last_completed === new Date(Date.now() - 86400000).toLocaleDateString('en-CA') ? habit.streak + 1 : 1
     const { data, error } = await supabase
       .from('habits')
       .update({ streak: newStreak, last_completed: today })
@@ -116,7 +116,7 @@ export default function HabitsPage() {
           <p className="text-gray-500 col-span-2 text-center py-8">Wala pa kay habits. 🔥</p>
         )}
         {habits.map((habit) => {
-          const doneToday = habit.last_completed === new Date().toISOString().split('T')[0]
+          const doneToday = habit.last_completed === new Date().toLocaleDateString('en-CA')
           return (
             <div key={habit.id} className="bg-[#1a1a25] border border-gray-800 p-5 rounded-2xl flex justify-between items-center hover:border-orange-500/40 transition">
               <div>
