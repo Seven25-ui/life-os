@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react'
 import {
   LayoutDashboard, FileText, CheckSquare, Bookmark, LogOut,
   Search, Menu, X, Calendar, Target, BookOpen, Flame,
-  ChefHat, User, Wallet, Gamepad2, Disc3
+  ChefHat, User, Wallet, Gamepad2, Disc3, Drama
 } from 'lucide-react'
 import SearchModal from './SearchModal'
 
@@ -59,6 +59,7 @@ export default function Sidebar() {
 
   const navItems = [
     { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { href: 'https://joke-forge.vercel.app', label: 'JokeForge', icon: Drama },
     { href: '/notes', label: 'Notes', icon: FileText },
     { href: '/tasks', label: 'Tasks', icon: CheckSquare },
     { href: '/bookmarks', label: 'Bookmarks', icon: Bookmark },
