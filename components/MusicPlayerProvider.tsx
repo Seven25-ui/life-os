@@ -73,6 +73,18 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
   const currentTrack = tracks[currentIndex] || null
   const currentYouTubeId = currentTrack?.source === 'youtube' ? getYouTubeId(currentTrack.audio_url) : null
 
+  // pinakabag-ong values para sa YouTube callbacks
+  const playingRef = useRef(isPlaying)
+  const endedRef = useRef<(player: any) => void>(() => {})
+  playingRef.current = isPlaying
+  const volumeRef = useRef(volume)
+  volumeRef.current = volume
+
+  // kung sobra na ang index (pananglitan human og delete), balik sa una
+  useEffect(() => {
+    if (tracks.length > 0 && !tracks[currentIndex]) setCurrentIndex(0)
+  }, [tracks, currentIndex])
+
   useEffect(() => {
     try {
       const savedTracks = localStorage.getItem('mini_music_tracks')
@@ -99,7 +111,7 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
 
   // Audio playback & seek
   useEffect(() => {
-    if (!currentTrack || currentYouTubeId) return
+    if (!currentTrack || currentYouTubeId) { audioRef.current?.pause(); return }
     if (audioRef.current) {
       audioRef.current.src = currentTrack.audio_url
       audioRef.current.load()
@@ -108,7 +120,7 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
         audioRef.current.play().catch(() => setIsPlaying(false))
       }
     }
-  }, [currentTrack?.id, currentYouTubeId, isPlaying])
+  }, [currentTrack?.id, currentYouTubeId])
 
   // YouTube setup
   useEffect(() => {
@@ -116,12 +128,15 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
     const init = () => {
       if (ytPlayerRef.current) ytPlayerRef.current.destroy()
       if (ytContainerRef.current) {
-        ytPlayerRef.current = new (window as any).YT.Player(ytContainerRef.current, {
+        const el = document.createElement('div')
+        ytContainerRef.current.replaceChildren(el)
+        ytPlayerRef.current = new (window as any).YT.Player(el, {
           videoId: currentYouTubeId,
-          playerVars: { autoplay: isPlaying ? 1 : 0, controls: 0 },
+          playerVars: { autoplay: playingRef.current ? 1 : 0, controls: 0 },
           events: {
             onReady: (e: any) => {
-              if (isPlaying) e.target.playVideo()
+              e.target.setVolume(volumeRef.current * 100)
+              if (playingRef.current) e.target.playVideo()
               if (typeof e.target.getDuration === 'function') setDuration(e.target.getDuration())
             },
             onStateChange: (e: any) => {
@@ -144,8 +159,7 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
                 }
               }
               if (e.data === 0) {
-                if (isRepeat) e.target.playVideo()
-                else nextTrack()
+                endedRef.current(e.target)
               }
             },
           },
@@ -169,7 +183,7 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
         ytPlayerRef.current = null
       }
     }
-  }, [currentYouTubeId, isPlaying])
+  }, [currentYouTubeId])
 
   const togglePlay = () => {
     const next = !isPlaying
@@ -185,13 +199,19 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
 
   const nextTrack = () => {
     if (tracks.length === 0) return
-    if (isShuffle) {
-      const randomIndex = Math.floor(Math.random() * tracks.length)
-      setCurrentIndex(randomIndex)
+    if (isShuffle && tracks.length > 1) {
+      // ayaw pilia ang parehas nga kanta
+      const step = 1 + Math.floor(Math.random() * (tracks.length - 1))
+      setCurrentIndex((i) => (i + step) % tracks.length)
     } else {
       setCurrentIndex((i) => (i + 1) % tracks.length)
     }
     setIsPlaying(true)
+  }
+
+  endedRef.current = (player: any) => {
+    if (isRepeat || tracks.length === 1) player.playVideo()
+    else nextTrack()
   }
 
   const prevTrack = () => {
@@ -236,7 +256,7 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
           }
         }}
         onEnded={() => {
-          if (isRepeat) {
+          if (isRepeat || tracks.length === 1) {
             if (audioRef.current) { audioRef.current.currentTime = 0; audioRef.current.play() }
           } else nextTrack()
         }}

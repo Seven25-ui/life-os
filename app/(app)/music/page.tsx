@@ -1,13 +1,14 @@
 ﻿'use client'
 
 import { createClient } from '@/lib/supabase'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import {
   Music, Plus, Trash2, Disc3, Video, Link2, Play, Pause,
   SkipBack, SkipForward, ListMusic, Shuffle, Repeat, Heart, FolderPlus
 } from 'lucide-react'
+import Visualizer from '@/components/Visualizer'
 import { useMusic } from '@/components/MusicPlayerProvider'
 
 type Playlist = {
@@ -33,7 +34,8 @@ function getYouTubeId(url: string): string | null {
 export default function MusicPage() {
   const {
     tracks, currentIndex, isPlaying, setTracks, setCurrentIndex,
-    togglePlay, nextTrack, prevTrack, currentTrack
+    togglePlay, nextTrack, prevTrack, currentTrack,
+    isShuffle, isRepeat, setIsShuffle, setIsRepeat
   } = useMusic()
 
   const [playlists, setPlaylists] = useState<Playlist[]>([])
@@ -47,8 +49,17 @@ export default function MusicPage() {
   const [loading, setLoading] = useState(true)
   const [user, setUser] = useState<any>(null)
   const [showForm, setShowForm] = useState(false)
-  const [isShuffle, setIsShuffle] = useState(false)
-  const [isRepeat, setIsRepeat] = useState(false)
+  const listRef = useRef<HTMLDivElement>(null)
+
+  // i-scroll ang playlist ngadto sa nag-play nga kanta
+  useEffect(() => {
+    const list = listRef.current
+    const item = list?.querySelector<HTMLElement>('[data-active="true"]')
+    if (!list || !item) return
+    const l = list.getBoundingClientRect(), i = item.getBoundingClientRect()
+    if (i.bottom > l.bottom) list.scrollTop += i.bottom - l.bottom
+    else if (i.top < l.top) list.scrollTop -= l.top - i.top
+  }, [currentIndex, loading, selectedPlaylist])
 
   const router = useRouter()
   const supabase = createClient()
@@ -204,12 +215,14 @@ export default function MusicPage() {
                     <button onClick={() => setIsRepeat(!isRepeat)} className={`p-2.5 rounded-xl border transition ${isRepeat ? 'bg-purple-500/20 border-purple-500/40 text-purple-300' : 'bg-[#0f0f17] border-gray-800 text-gray-400'}`}>
                       <Repeat size={18} />
                     </button>
-                    <div className="ml-auto text-xs text-gray-500">{currentIndex + 1} / {filteredTracks.length}</div>
+                    <div className="ml-auto text-xs text-gray-500">{currentIndex + 1} / {tracks.length}</div>
                   </div>
                 </div>
               </div>
             )}
           </div>
+
+          <Visualizer playing={isPlaying} trackId={currentTrack?.id} />
 
           {showForm && (
             <form onSubmit={handleAdd} className="bg-[#1a1a25] border border-gray-800 p-6 rounded-3xl space-y-4">
@@ -261,13 +274,13 @@ export default function MusicPage() {
               ))}
             </div>
 
-            <div className="border-t border-gray-800 pt-4 space-y-2 max-h-[50vh] overflow-y-auto pr-1">
+            <div ref={listRef} className="border-t border-gray-800 pt-4 space-y-2 max-h-[429px] overflow-y-auto pr-1">
               {filteredTracks.length === 0 && <p className="text-gray-500 text-center py-6 text-sm">No tracks in this playlist</p>}
               {filteredTracks.map((track: any, index: number) => {
                 const ytId = track.source === 'youtube' ? getYouTubeId(track.audio_url) : null
-                const isActive = index === currentIndex
+                const isActive = track.id === currentTrack?.id
                 return (
-                  <div key={track.id} onClick={() => setCurrentIndex(index)} className={`flex items-center gap-3 p-2.5 rounded-xl cursor-pointer transition group ${isActive ? 'bg-gradient-to-r from-purple-500/20 to-pink-500/20 border border-purple-500/40' : 'bg-[#0f0f17] border border-gray-800 hover:border-purple-500/30'}`}>
+                  <div key={track.id} data-active={isActive} onClick={() => setCurrentIndex(tracks.findIndex((t: any) => t.id === track.id))} className={`flex items-center gap-3 p-2.5 rounded-xl cursor-pointer transition group ${isActive ? 'bg-gradient-to-r from-purple-500/20 to-pink-500/20 border border-purple-500/40' : 'bg-[#0f0f17] border border-gray-800 hover:border-purple-500/30'}`}>
                     <span className="text-xs text-gray-500 w-4">{index + 1}</span>
                     <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-purple-500/30 to-pink-500/30 flex items-center justify-center overflow-hidden relative shrink-0">
                       {ytId ? (
