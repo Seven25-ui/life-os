@@ -1,24 +1,14 @@
-'use client'
+﻿'use client'
 
 import { createClient } from '@/lib/supabase'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import {
   Music, Plus, Trash2, Disc3, Video, Link2, Play, Pause,
-  SkipBack, SkipForward, ListMusic, Shuffle, Repeat, Heart, FolderPlus, X
+  SkipBack, SkipForward, ListMusic, Shuffle, Repeat, Heart, FolderPlus
 } from 'lucide-react'
-
-type Track = {
-  id: string
-  title: string
-  artist: string | null
-  audio_url: string
-  cover_url: string | null
-  source: string | null
-  is_favorite: boolean
-  playlist_id: string | null
-}
+import { useMusic } from '@/components/MusicPlayerProvider'
 
 type Playlist = {
   id: string
@@ -41,10 +31,13 @@ function getYouTubeId(url: string): string | null {
 }
 
 export default function MusicPage() {
-  const [tracks, setTracks] = useState<Track[]>([])
-const [playlists, setPlaylists] = useState<Playlist[]>([])
+  const {
+    tracks, currentIndex, isPlaying, setTracks, setCurrentIndex,
+    togglePlay, nextTrack, prevTrack, currentTrack
+  } = useMusic()
+
+  const [playlists, setPlaylists] = useState<Playlist[]>([])
   const [selectedPlaylist, setSelectedPlaylist] = useState<string>('all')
-  const [currentIndex, setCurrentIndex] = useState(0)
   const [title, setTitle] = useState('')
   const [artist, setArtist] = useState('')
   const [url, setUrl] = useState('')
@@ -54,23 +47,11 @@ const [playlists, setPlaylists] = useState<Playlist[]>([])
   const [loading, setLoading] = useState(true)
   const [user, setUser] = useState<any>(null)
   const [showForm, setShowForm] = useState(false)
-  const [isPlaying, setIsPlaying] = useState(false)
-
-  useEffect(() => {
-    if (tracks.length > 0) {
-      localStorage.setItem('mini_music_tracks', JSON.stringify(tracks))
-      localStorage.setItem('mini_music_index', currentIndex.toString())
-      localStorage.setItem('mini_music_playing', isPlaying.toString())
-    }
-  }, [tracks, currentIndex, isPlaying])
   const [isShuffle, setIsShuffle] = useState(false)
   const [isRepeat, setIsRepeat] = useState(false)
 
   const router = useRouter()
   const supabase = createClient()
-  const audioRef = useRef<HTMLAudioElement | null>(null)
-  const ytPlayerRef = useRef<any>(null)
-  const ytContainerRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
     const fetchData = async () => {
@@ -87,99 +68,15 @@ const [playlists, setPlaylists] = useState<Playlist[]>([])
       setLoading(false)
     }
     fetchData()
-  }, [router, supabase])
+  }, [router, supabase, setTracks])
 
-  const filteredTracks = tracks.filter((t) => {
+  const filteredTracks = tracks.filter((t: any) => {
     if (selectedPlaylist === 'all') return true
     if (selectedPlaylist === 'favorites') return t.is_favorite
     return t.playlist_id === selectedPlaylist
   })
 
-  const currentTrack = filteredTracks[currentIndex] || null
   const currentYouTubeId = currentTrack?.source === 'youtube' ? getYouTubeId(currentTrack.audio_url) : null
-
-  // YouTube IFrame API
-  useEffect(() => {
-    if (!currentYouTubeId) return
-    const loadYT = () => {
-      if ((window as any).YT && (window as any).YT.Player) {
-        createYTPlayer()
-      } else {
-        const tag = document.createElement('script')
-        tag.src = 'https://www.youtube.com/iframe_api'
-        const firstScriptTag = document.getElementsByTagName('script')[0]
-        firstScriptTag.parentNode?.insertBefore(tag, firstScriptTag)
-        ;(window as any).onYouTubeIframeAPIReady = createYTPlayer
-      }
-    }
-    const createYTPlayer = () => {
-      if (ytPlayerRef.current) ytPlayerRef.current.destroy()
-      if (ytContainerRef.current) {
-        ytPlayerRef.current = new (window as any).YT.Player(ytContainerRef.current, {
-          videoId: currentYouTubeId,
-          playerVars: { autoplay: 1, controls: 0, modestbranding: 1, rel: 0 },
-          events: {
-            onReady: (e: any) => { e.target.playVideo(); setIsPlaying(true) },
-            onStateChange: (e: any) => {
-              if (e.data === 1) setIsPlaying(true)
-              if (e.data === 2) setIsPlaying(false)
-              if (e.data === 0) handleTrackEnd()
-            },
-          },
-        })
-      }
-    }
-    loadYT()
-    return () => {
-      if (ytPlayerRef.current) {
-        ytPlayerRef.current.destroy()
-        ytPlayerRef.current = null
-      }
-    }
-  }, [currentYouTubeId])
-
-  useEffect(() => {
-    if (currentYouTubeId || !audioRef.current || !currentTrack) return
-    audioRef.current.src = currentTrack.audio_url
-    audioRef.current.load()
-    audioRef.current.play().then(() => setIsPlaying(true)).catch(() => setIsPlaying(false))
-  }, [currentIndex, currentYouTubeId, currentTrack])
-
-  const handleTrackEnd = () => {
-    if (isRepeat) {
-      if (currentYouTubeId && ytPlayerRef.current && typeof ytPlayerRef.current.playVideo === "function") ytPlayerRef.current.playVideo()
-      else if (audioRef.current) { audioRef.current.currentTime = 0; audioRef.current.play() }
-      return
-    }
-    nextTrack()
-  }
-
-  const togglePlay = () => {
-    if (currentYouTubeId && ytPlayerRef.current && typeof ytPlayerRef.current.playVideo === "function") {
-      if (isPlaying) { ytPlayerRef.current.pauseVideo(); setIsPlaying(false) }
-      else { ytPlayerRef.current.playVideo(); setIsPlaying(true) }
-    } else if (audioRef.current) {
-      if (isPlaying) { audioRef.current.pause(); setIsPlaying(false) }
-      else { audioRef.current.play().then(() => setIsPlaying(true)).catch(() => {}) }
-    }
-  }
-
-  const nextTrack = () => {
-    if (filteredTracks.length === 0) return
-    if (isShuffle) {
-      const random = Math.floor(Math.random() * filteredTracks.length)
-      setCurrentIndex(random)
-    } else {
-      setCurrentIndex((i) => (i + 1) % filteredTracks.length)
-    }
-    setIsPlaying(true)
-  }
-
-  const prevTrack = () => {
-    if (filteredTracks.length === 0) return
-    setCurrentIndex((i) => (i - 1 + filteredTracks.length) % filteredTracks.length)
-    setIsPlaying(true)
-  }
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -200,7 +97,6 @@ const [playlists, setPlaylists] = useState<Playlist[]>([])
     if (error) { toast.error('Failed to add track'); return }
     if (data) {
       setTracks([data, ...tracks])
-      localStorage.setItem('mini_music_tracks', JSON.stringify([data, ...tracks]))
       setTitle(''); setArtist(''); setUrl(''); setCoverUrl('')
       setShowForm(false)
       toast.success(source === 'youtube' ? 'YouTube track added!' : 'Track added!')
@@ -210,15 +106,15 @@ const [playlists, setPlaylists] = useState<Playlist[]>([])
   const handleDelete = async (id: string) => {
     const { error } = await supabase.from('music').delete().eq('id', id)
     if (!error) {
-      setTracks(tracks.filter((t) => t.id !== id))
+      setTracks(tracks.filter((t: any) => t.id !== id))
       toast.success('Track deleted!')
     }
   }
 
-  const toggleFavorite = async (track: Track) => {
+  const toggleFavorite = async (track: any) => {
     const { error } = await supabase.from('music').update({ is_favorite: !track.is_favorite }).eq('id', track.id)
     if (!error) {
-      setTracks(tracks.map((t) => t.id === track.id ? { ...t, is_favorite: !t.is_favorite } : t))
+      setTracks(tracks.map((t: any) => t.id === track.id ? { ...t, is_favorite: !t.is_favorite } : t))
     }
   }
 
@@ -232,15 +128,6 @@ const [playlists, setPlaylists] = useState<Playlist[]>([])
       setNewPlaylistName('')
       setShowNewPlaylist(false)
       toast.success('Playlist created!')
-    }
-  }
-
-  const assignToPlaylist = async (trackId: string, playlistId: string) => {
-    const value = playlistId === 'none' ? null : playlistId
-    const { error } = await supabase.from('music').update({ playlist_id: value }).eq('id', trackId)
-    if (!error) {
-      setTracks(tracks.map((t) => t.id === trackId ? { ...t, playlist_id: value } : t))
-      toast.success('Playlist updated!')
     }
   }
 
@@ -300,15 +187,6 @@ const [playlists, setPlaylists] = useState<Playlist[]>([])
                       <Heart size={24} className={currentTrack.is_favorite ? 'text-red-500 fill-red-500' : 'text-gray-500 hover:text-red-400'} />
                     </button>
                   </div>
-
-                  {currentYouTubeId && (
-                    <div className="relative w-full aspect-video rounded-2xl overflow-hidden border border-gray-800 mb-4">
-                      <div ref={ytContainerRef} className="w-full h-full" />
-                    </div>
-                  )}
-                  {!currentYouTubeId && (
-                    <audio ref={audioRef} onPlay={() => setIsPlaying(true)} onPause={() => setIsPlaying(false)} onEnded={handleTrackEnd} className="w-full mb-4 accent-purple-500" controls />
-                  )}
 
                   <div className="flex items-center gap-4 mt-4">
                     <button onClick={() => setIsShuffle(!isShuffle)} className={`p-2.5 rounded-xl border transition ${isShuffle ? 'bg-purple-500/20 border-purple-500/40 text-purple-300' : 'bg-[#0f0f17] border-gray-800 text-gray-400'}`}>
@@ -374,18 +252,18 @@ const [playlists, setPlaylists] = useState<Playlist[]>([])
                 All Tracks ({tracks.length})
               </button>
               <button onClick={() => { setSelectedPlaylist('favorites'); setCurrentIndex(0) }} className={`w-full text-left px-3 py-2 rounded-lg text-sm transition flex items-center gap-2 ${selectedPlaylist === 'favorites' ? 'bg-purple-500/20 text-purple-300 border border-purple-500/40' : 'text-gray-400 hover:bg-gray-800'}`}>
-                <Heart size={14} /> Favorites ({tracks.filter((t) => t.is_favorite).length})
+                <Heart size={14} /> Favorites ({tracks.filter((t: any) => t.is_favorite).length})
               </button>
               {playlists.map((pl) => (
                 <button key={pl.id} onClick={() => { setSelectedPlaylist(pl.id); setCurrentIndex(0) }} className={`w-full text-left px-3 py-2 rounded-lg text-sm transition ${selectedPlaylist === pl.id ? 'bg-purple-500/20 text-purple-300 border border-purple-500/40' : 'text-gray-400 hover:bg-gray-800'}`}>
-                  {pl.name} ({tracks.filter((t) => t.playlist_id === pl.id).length})
+                  {pl.name} ({tracks.filter((t: any) => t.playlist_id === pl.id).length})
                 </button>
               ))}
             </div>
 
             <div className="border-t border-gray-800 pt-4 space-y-2 max-h-[50vh] overflow-y-auto pr-1">
               {filteredTracks.length === 0 && <p className="text-gray-500 text-center py-6 text-sm">No tracks in this playlist</p>}
-              {filteredTracks.map((track, index) => {
+              {filteredTracks.map((track: any, index: number) => {
                 const ytId = track.source === 'youtube' ? getYouTubeId(track.audio_url) : null
                 const isActive = index === currentIndex
                 return (

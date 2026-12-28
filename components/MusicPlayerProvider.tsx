@@ -9,17 +9,27 @@ type Track = {
   audio_url: string
   cover_url: string | null
   source: string | null
+  is_favorite?: boolean
 }
 
 type MusicContextType = {
   tracks: Track[]
   currentIndex: number
   isPlaying: boolean
+  isShuffle: boolean
+  isRepeat: boolean
+  progress: number
+  duration: number
+  volume: number
   setTracks: (t: Track[]) => void
   setCurrentIndex: (i: number) => void
   togglePlay: () => void
   nextTrack: () => void
   prevTrack: () => void
+  setIsShuffle: (v: boolean) => void
+  setIsRepeat: (v: boolean) => void
+  setProgress: (v: number) => void
+  setVolume: (v: number) => void
   currentTrack: Track | null
 }
 
@@ -50,14 +60,19 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
   const [tracks, setTracks] = useState<Track[]>([])
   const [currentIndex, setCurrentIndex] = useState(0)
   const [isPlaying, setIsPlaying] = useState(false)
+  const [isShuffle, setIsShuffle] = useState(false)
+  const [isRepeat, setIsRepeat] = useState(false)
+  const [progress, setProgress] = useState(0)
+  const [duration, setDuration] = useState(0)
+  const [volume, setVolume] = useState(1)
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const ytPlayerRef = useRef<any>(null)
   const ytContainerRef = useRef<HTMLDivElement | null>(null)
+  const ytIntervalRef = useRef<any>(null)
 
   const currentTrack = tracks[currentIndex] || null
   const currentYouTubeId = currentTrack?.source === 'youtube' ? getYouTubeId(currentTrack.audio_url) : null
 
-  // Load from localStorage on mount
   useEffect(() => {
     try {
       const savedTracks = localStorage.getItem('mini_music_tracks')
@@ -74,7 +89,6 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
     } catch {}
   }, [])
 
-  // Save to localStorage
   useEffect(() => {
     if (tracks.length > 0) {
       localStorage.setItem('mini_music_tracks', JSON.stringify(tracks))
@@ -83,19 +97,20 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
     }
   }, [tracks, currentIndex, isPlaying])
 
-  // Play direct audio
+  // Audio playback & seek
   useEffect(() => {
     if (!currentTrack || currentYouTubeId) return
     if (audioRef.current) {
       audioRef.current.src = currentTrack.audio_url
       audioRef.current.load()
+      audioRef.current.volume = volume
       if (isPlaying) {
         audioRef.current.play().catch(() => setIsPlaying(false))
       }
     }
   }, [currentTrack?.id, currentYouTubeId, isPlaying])
 
-  // Play YouTube
+  // YouTube setup
   useEffect(() => {
     if (!currentYouTubeId) return
     const init = () => {
@@ -105,9 +120,33 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
           videoId: currentYouTubeId,
           playerVars: { autoplay: isPlaying ? 1 : 0, controls: 0 },
           events: {
-            onReady: (e: any) => { if (isPlaying) e.target.playVideo() },
+            onReady: (e: any) => {
+              if (isPlaying) e.target.playVideo()
+              if (typeof e.target.getDuration === 'function') setDuration(e.target.getDuration())
+            },
             onStateChange: (e: any) => {
-              if (e.data === 0) nextTrack()
+              if (e.data === 1) {
+                if (ytIntervalRef.current) clearInterval(ytIntervalRef.current)
+                ytIntervalRef.current = setInterval(() => {
+                  if (ytPlayerRef.current && typeof ytPlayerRef.current.getCurrentTime === 'function') {
+                    setProgress(ytPlayerRef.current.getCurrentTime())
+                    if (typeof ytPlayerRef.current.getDuration === 'function') {
+                      const d = ytPlayerRef.current.getDuration()
+                      if (d !== duration) setDuration(d)
+                    }
+                  }
+                }, 1000)
+              }
+              if (e.data === 2 || e.data === 0) {
+                if (ytIntervalRef.current) {
+                  clearInterval(ytIntervalRef.current)
+                  ytIntervalRef.current = null
+                }
+              }
+              if (e.data === 0) {
+                if (isRepeat) e.target.playVideo()
+                else nextTrack()
+              }
             },
           },
         })
@@ -121,6 +160,14 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
       const first = document.getElementsByTagName('script')[0]
       first.parentNode?.insertBefore(tag, first)
       ;(window as any).onYouTubeIframeAPIReady = init
+    }
+
+    return () => {
+      if (ytIntervalRef.current) clearInterval(ytIntervalRef.current)
+      if (ytPlayerRef.current) {
+        ytPlayerRef.current.destroy()
+        ytPlayerRef.current = null
+      }
     }
   }, [currentYouTubeId, isPlaying])
 
@@ -138,7 +185,12 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
 
   const nextTrack = () => {
     if (tracks.length === 0) return
-    setCurrentIndex((i) => (i + 1) % tracks.length)
+    if (isShuffle) {
+      const randomIndex = Math.floor(Math.random() * tracks.length)
+      setCurrentIndex(randomIndex)
+    } else {
+      setCurrentIndex((i) => (i + 1) % tracks.length)
+    }
     setIsPlaying(true)
   }
 
@@ -148,11 +200,47 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
     setIsPlaying(true)
   }
 
+  // Actual seek handling
+  const handleSetProgress = (val: number) => {
+    setProgress(val)
+    if (currentYouTubeId && ytPlayerRef.current && typeof ytPlayerRef.current.seekTo === 'function') {
+      ytPlayerRef.current.seekTo(val, true)
+    } else if (audioRef.current) {
+      audioRef.current.currentTime = val
+    }
+  }
+
+  // Actual volume handling
+  const handleSetVolume = (val: number) => {
+    setVolume(val)
+    if (audioRef.current) audioRef.current.volume = val
+    if (currentYouTubeId && ytPlayerRef.current && typeof ytPlayerRef.current.setVolume === 'function') {
+      ytPlayerRef.current.setVolume(val * 100)
+    }
+  }
+
   return (
-    <MusicContext.Provider value={{ tracks, currentIndex, isPlaying, setTracks, setCurrentIndex, togglePlay, nextTrack, prevTrack, currentTrack }}>
+    <MusicContext.Provider value={{
+      tracks, currentIndex, isPlaying, isShuffle, isRepeat, progress, duration, volume,
+      setTracks, setCurrentIndex, togglePlay, nextTrack, prevTrack,
+      setIsShuffle, setIsRepeat, setProgress: handleSetProgress, setVolume: handleSetVolume, currentTrack
+    }}>
       {children}
-      {/* Persistent Audio & YouTube Player */}
-      <audio ref={audioRef} className="hidden" />
+      <audio
+        ref={audioRef}
+        className="hidden"
+        onTimeUpdate={() => {
+          if (audioRef.current) {
+            setProgress(audioRef.current.currentTime)
+            setDuration(audioRef.current.duration || 0)
+          }
+        }}
+        onEnded={() => {
+          if (isRepeat) {
+            if (audioRef.current) { audioRef.current.currentTime = 0; audioRef.current.play() }
+          } else nextTrack()
+        }}
+      />
       <div className="hidden">
         <div ref={ytContainerRef} />
       </div>

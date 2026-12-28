@@ -1,9 +1,9 @@
 ﻿'use client'
 
 import { usePathname } from 'next/navigation'
-import { Music, Play, Pause, SkipBack, SkipForward, X, Maximize2 } from 'lucide-react'
+import { Music, Play, Pause, SkipBack, SkipForward, Maximize2, Shuffle, Repeat, Repeat1, Volume2 } from 'lucide-react'
 import { useMusic } from './MusicPlayerProvider'
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 
 function getYouTubeId(url: string): string | null {
   try {
@@ -16,10 +16,23 @@ function getYouTubeId(url: string): string | null {
   } catch { return null }
 }
 
+const formatTime = (sec: number) => {
+  if (!sec || isNaN(sec)) return '0:00'
+  const m = Math.floor(sec / 60)
+  const s = Math.floor(sec % 60)
+  return `${m}:${s.toString().padStart(2, '0')}`
+}
+
 export default function MiniMusicWidget() {
   const pathname = usePathname()
   const [isMinimized, setIsMinimized] = useState(false)
-  const { tracks, currentIndex, isPlaying, togglePlay, nextTrack, prevTrack, currentTrack } = useMusic()
+  const {
+    tracks, currentIndex, isPlaying, isShuffle, isRepeat, progress, duration, volume,
+    togglePlay, nextTrack, prevTrack, setIsShuffle, setIsRepeat, setProgress, setVolume, currentTrack
+  } = useMusic()
+
+  const progressRef = useRef<HTMLInputElement>(null)
+  const volumeRef = useRef<HTMLInputElement>(null)
 
   if (pathname === '/music' || tracks.length === 0 || !currentTrack) return null
 
@@ -27,9 +40,9 @@ export default function MiniMusicWidget() {
   const cover = ytId ? `https://img.youtube.com/vi/${ytId}/default.jpg` : currentTrack.cover_url
 
   return (
-    <div className="fixed bottom-4 right-4 z-50 max-w-sm">
+    <div className="fixed bottom-4 right-4 z-50 w-80">
       {isMinimized ? (
-        <button onClick={() => setIsMinimized(false)} className="bg-gradient-to-r from-purple-600 to-pink-600 text-white p-3 rounded-full shadow-2xl hover:scale-105 transition">
+        <button onClick={() => setIsMinimized(false)} className="bg-gradient-to-r from-purple-600 to-pink-600 text-white p-3 rounded-full shadow-2xl hover:scale-105 transition ml-auto block">
           <Music size={20} />
         </button>
       ) : (
@@ -42,14 +55,71 @@ export default function MiniMusicWidget() {
               <p className="text-white font-semibold text-sm truncate">{currentTrack.title}</p>
               <p className="text-xs text-gray-500 truncate">{currentTrack.artist || 'Unknown artist'}</p>
             </div>
-            <button onClick={() => setIsMinimized(true)} className="p-1.5 text-gray-500 hover:text-white transition"><Maximize2 size={14} /></button>
+            <button onClick={() => setIsMinimized(true)} className="p-1.5 text-gray-500 hover:text-white transition">
+              <Maximize2 size={14} />
+            </button>
           </div>
+
+          <div className="px-3 pb-2">
+            <input
+              ref={progressRef}
+              type="range"
+              min={0}
+              max={duration || 100}
+              value={progress}
+              onChange={(e) => {
+                const val = Number(e.target.value)
+                setProgress(val)
+                // actual seek handled in provider via setProgress or direct
+              }}
+              className="w-full accent-purple-500 cursor-pointer h-1"
+            />
+            <div className="flex justify-between text-[10px] text-gray-500 mt-0.5">
+              <span>{formatTime(progress)}</span>
+              <span>{formatTime(duration)}</span>
+            </div>
+          </div>
+
           <div className="flex items-center justify-center gap-3 pb-3 px-3">
-            <button onClick={prevTrack} className="p-2 text-gray-400 hover:text-white transition"><SkipBack size={16} /></button>
-            <button onClick={togglePlay} className="p-3 rounded-full bg-gradient-to-r from-purple-500 to-pink-600 text-white hover:opacity-90 transition">
+            <button
+              onClick={() => setIsShuffle(!isShuffle)}
+              className={`p-2 rounded-lg transition ${isShuffle ? 'bg-purple-500/20 text-purple-300' : 'text-gray-500 hover:text-white'}`}
+            >
+              <Shuffle size={14} />
+            </button>
+            <button onClick={prevTrack} className="p-2 text-gray-400 hover:text-white transition">
+              <SkipBack size={16} />
+            </button>
+            <button
+              onClick={togglePlay}
+              className="p-3 rounded-full bg-gradient-to-r from-purple-500 to-pink-600 text-white hover:opacity-90 transition"
+            >
               {isPlaying ? <Pause size={16} /> : <Play size={16} className="ml-0.5" />}
             </button>
-            <button onClick={nextTrack} className="p-2 text-gray-400 hover:text-white transition"><SkipForward size={16} /></button>
+            <button onClick={nextTrack} className="p-2 text-gray-400 hover:text-white transition">
+              <SkipForward size={16} />
+            </button>
+            <button
+              onClick={() => setIsRepeat(isRepeat ? false : true)}
+              className={`p-2 rounded-lg transition ${isRepeat ? 'bg-purple-500/20 text-purple-300' : 'text-gray-500 hover:text-white'}`}
+              title={isRepeat ? 'Repeat ON' : 'Repeat OFF'}
+            >
+              {isRepeat ? <Repeat1 size={14} /> : <Repeat size={14} />}
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2 px-3 pb-3">
+            <Volume2 size={14} className="text-gray-500" />
+            <input
+              ref={volumeRef}
+              type="range"
+              min={0}
+              max={1}
+              step={0.01}
+              value={volume}
+              onChange={(e) => setVolume(Number(e.target.value))}
+              className="flex-1 accent-purple-500 h-1 cursor-pointer"
+            />
           </div>
         </div>
       )}

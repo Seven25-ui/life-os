@@ -1,6 +1,6 @@
-﻿'use client'
+'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { BookOpen, Clock, Search, Sparkles, X, ChevronDown } from 'lucide-react'
 import { STORIES, type Story } from '@/lib/stories'
 
@@ -11,7 +11,7 @@ export default function StoriesWidget() {
   const [selectedCategory, setSelectedCategory] = useState('All')
   const [search, setSearch] = useState('')
   const [activeStory, setActiveStory] = useState<Story | null>(null)
-  const [visibleCount, setVisibleCount] = useState(ITEMS_PER_PAGE)
+const [visibleCount, setVisibleCount] = useState(ITEMS_PER_PAGE)
 
   const filteredStories = STORIES
     .filter((s) => selectedCategory === 'All' || s.category === selectedCategory)
@@ -105,11 +105,11 @@ export default function StoriesWidget() {
 
       {activeStory && (
         <div
-          className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+          className="fixed inset-0 bg-black/70 backdrop-blur-xl z-[9999] flex items-center justify-center p-4"
           onClick={() => setActiveStory(null)}
         >
           <div
-            className="bg-[#14141f] border border-gray-800 rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto relative"
+            className="bg-[#14141f] border border-gray-800 rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto relative z-[10000] shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="relative h-56 overflow-hidden rounded-t-3xl">
