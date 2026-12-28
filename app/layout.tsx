@@ -8,6 +8,8 @@ const inter = Inter({ subsets: ['latin'] })
 export const metadata: Metadata = {
   title: 'Life OS',
   description: 'Your personal all-in-one dashboard',
+  manifest: '/manifest.json',
+  themeColor: '#0f0f17',
   icons: {
     icon: '/icon.svg',
   },

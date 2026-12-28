@@ -1,6 +1,6 @@
-# Life OS - All-in-One Personal Dashboard
+﻿# Life OS - All-in-One Personal Dashboard
 
-Modern, full-stack personal productivity dashboard built with Next.js 16, Supabase, and Tailwind CSS. Manage notes, tasks, bookmarks, calendar, goals, journal, habits, recipes, expenses, and profile in one place.
+Modern, full-stack personal productivity dashboard built with Next.js 16, Supabase, and Tailwind CSS. Manage notes, tasks, bookmarks, calendar, goals, journal, habits, recipes, expenses, music, games, daily reads, and profile in one place.
 
 ## Live Demo
 
@@ -23,22 +23,25 @@ Modern, full-stack personal productivity dashboard built with Next.js 16, Supaba
 
 ## Features
 
-- Authentication - Signup, login, logout via Supabase Auth
-- Dashboard - Stats, recent notes, active tasks, mini calendar widget, profile header with avatar
-- Notes - Create, edit, delete, tag, filter, sort
-- Tasks - Priorities, due dates, filters, complete toggle, edit
-- Bookmarks - Save links with tags, filter, sort
-- Calendar - Full month grid, color-coded tasks, selected day details, today highlight
-- Goals - Progress bars 0-100%
-- Journal - Daily entries with mood tracking
-- Habits - Daily streaks
-- Recipes - Title, ingredients, instructions, tags
-- Expenses - Amount, category, date, notes, summary stats, spending by category
-- Profile - Display name, bio, avatar upload via Supabase Storage
-- Global Search - Ctrl + K search across notes, tasks, bookmarks, recipes
-- Toast Notifications - Sonner feedback on actions
-- Mobile Responsive - Hamburger sidebar on small screens
-- Clean Dark Theme - Gradient accents and glow background
+- **Authentication** - Signup, login, logout via Supabase Auth
+- **Dashboard** - Stats, recent notes, active tasks, mini calendar, profile header with avatar
+- **Notes** - Create, edit, delete, tag, filter, sort
+- **Tasks** - Priorities, due dates, filters, complete toggle, edit
+- **Bookmarks** - Save links with tags, filter, sort
+- **Calendar** - Full month grid, color-coded tasks, selected day details
+- **Goals** - Progress bars 0-100%
+- **Journal** - Daily entries with mood tracking
+- **Habits** - Daily streaks
+- **Recipes** - Title, ingredients, instructions, tags
+- **Expenses** - Amount, category, date, notes, summary stats, spending by category
+- **Music Player** - YouTube links and direct MP3 URLs, playlists, shuffle, repeat, favorites, mini widget
+- **Games** - Quiz game with sound effects, difficulty, categories, streak, high score
+- **Daily Reads** - 60 stories across 6 categories with Load More and modal view
+- **Profile** - Display name, bio, avatar upload via Supabase Storage
+- **Global Search** - Ctrl + K search across notes, tasks, bookmarks, recipes
+- **Toast Notifications** - Sonner feedback on actions
+- **Mobile Responsive** - Hamburger sidebar on small screens
+- **Clean Dark Theme** - Gradient accents, blurred glow background
 
 ## Tech Stack
 
@@ -60,36 +63,38 @@ Modern, full-stack personal productivity dashboard built with Next.js 16, Supaba
 - habits
 - recipes
 - expenses
+- music
+- playlists
 - profiles
 
 All tables use Row Level Security (RLS) with policies restricting access to the authenticated user.
 
 ## Storage
 
-- Bucket: avatars (public)
+- Bucket: `avatars` (public)
 - Policies: public select, authenticated insert/update
 
 ## Getting Started
 
 1. Clone repository:
 
-    git clone https://github.com/Seven25-ui/life-os.git
-    cd life-os
+       git clone https://github.com/Seven25-ui/life-os.git
+       cd life-os
 
 2. Install dependencies:
 
-    npm install
+       npm install
 
 3. Create `.env.local`:
 
-    NEXT_PUBLIC_SUPABASE_URL=your_supabase_url
-    NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key
+       NEXT_PUBLIC_SUPABASE_URL=your_supabase_url
+       NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key
 
 4. Run Supabase SQL migrations to create tables and RLS policies.
 
 5. Start dev server:
 
-    npm run dev
+       npm run dev
 
 6. Open http://localhost:3000
 
@@ -119,7 +124,13 @@ All tables use Row Level Security (RLS) with policies restricting access to the 
           habits/page.tsx
           recipes/page.tsx
           expenses/page.tsx
+          music/page.tsx
+          games/page.tsx
           profile/page.tsx
+          about/page.tsx
+          terms/page.tsx
+          privacy/page.tsx
+          contact/page.tsx
           layout.tsx
         login/page.tsx
         signup/page.tsx
@@ -128,9 +139,13 @@ All tables use Row Level Security (RLS) with policies restricting access to the 
       components/
         Sidebar.tsx
         SearchModal.tsx
+        StoriesWidget.tsx
+        MiniMusicWidget.tsx
+        Footer.tsx
       lib/
         supabase.ts
+        stories.ts
 
 ## License
 
-MIT (c) Seven25-ui
+MIT (c) Seven25-ui - Created by Aloy & Se7en Team

@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 
 import { createClient } from '@/lib/supabase'
 import { useEffect, useRef, useState } from 'react'
@@ -42,7 +42,7 @@ function getYouTubeId(url: string): string | null {
 
 export default function MusicPage() {
   const [tracks, setTracks] = useState<Track[]>([])
-  const [playlists, setPlaylists] = useState<Playlist[]>([])
+const [playlists, setPlaylists] = useState<Playlist[]>([])
   const [selectedPlaylist, setSelectedPlaylist] = useState<string>('all')
   const [currentIndex, setCurrentIndex] = useState(0)
   const [title, setTitle] = useState('')
@@ -55,6 +55,14 @@ export default function MusicPage() {
   const [user, setUser] = useState<any>(null)
   const [showForm, setShowForm] = useState(false)
   const [isPlaying, setIsPlaying] = useState(false)
+
+  useEffect(() => {
+    if (tracks.length > 0) {
+      localStorage.setItem('mini_music_tracks', JSON.stringify(tracks))
+      localStorage.setItem('mini_music_index', currentIndex.toString())
+      localStorage.setItem('mini_music_playing', isPlaying.toString())
+    }
+  }, [tracks, currentIndex, isPlaying])
   const [isShuffle, setIsShuffle] = useState(false)
   const [isRepeat, setIsRepeat] = useState(false)
 
@@ -139,7 +147,7 @@ export default function MusicPage() {
 
   const handleTrackEnd = () => {
     if (isRepeat) {
-      if (currentYouTubeId && ytPlayerRef.current) ytPlayerRef.current.playVideo()
+      if (currentYouTubeId && ytPlayerRef.current && typeof ytPlayerRef.current.playVideo === "function") ytPlayerRef.current.playVideo()
       else if (audioRef.current) { audioRef.current.currentTime = 0; audioRef.current.play() }
       return
     }
@@ -147,7 +155,7 @@ export default function MusicPage() {
   }
 
   const togglePlay = () => {
-    if (currentYouTubeId && ytPlayerRef.current) {
+    if (currentYouTubeId && ytPlayerRef.current && typeof ytPlayerRef.current.playVideo === "function") {
       if (isPlaying) { ytPlayerRef.current.pauseVideo(); setIsPlaying(false) }
       else { ytPlayerRef.current.playVideo(); setIsPlaying(true) }
     } else if (audioRef.current) {
@@ -192,6 +200,7 @@ export default function MusicPage() {
     if (error) { toast.error('Failed to add track'); return }
     if (data) {
       setTracks([data, ...tracks])
+      localStorage.setItem('mini_music_tracks', JSON.stringify([data, ...tracks]))
       setTitle(''); setArtist(''); setUrl(''); setCoverUrl('')
       setShowForm(false)
       toast.success(source === 'youtube' ? 'YouTube track added!' : 'Track added!')
