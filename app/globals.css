@@ -3,6 +3,12 @@
 :root {
   --background: #0f0f17;
   --foreground: #ededed;
+  color-scheme: dark;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(168, 85, 247, 0.35) transparent;
 }
 
 body {
