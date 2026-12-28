@@ -73,6 +73,11 @@ const [visibleCount, setVisibleCount] = useState(ITEMS_PER_PAGE)
             className="text-left bg-[#1a1a25] border border-gray-800 rounded-2xl overflow-hidden hover:border-blue-500/40 hover:-translate-y-0.5 transition group"
           >
             <div className="relative h-32 overflow-hidden">
+              {story.image ? (
+                <img src={story.image} alt={story.title} className="w-full h-full object-cover group-hover:scale-105 transition duration-500" />
+              ) : (
+                <div className="w-full h-full bg-gradient-to-br from-blue-500/30 to-purple-500/30" />
+              )}
               <img src={story.image} alt={story.title} className="w-full h-full object-cover group-hover:scale-105 transition duration-500" />
               <div className="absolute inset-0 bg-gradient-to-t from-[#1a1a25] to-transparent" />
             </div>
