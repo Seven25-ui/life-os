@@ -600,10 +600,24 @@ export default function TetrisPage() {
 
         <div className="flex flex-col md:flex-row gap-6 justify-center items-start">
           <div className="flex flex-col items-center gap-2 w-full md:w-auto">
-          <div className="flex gap-5 text-sm text-gray-400 md:hidden">
+          <div className="flex items-center gap-4 h-9 text-sm text-gray-400 md:pointer-fine:hidden">
             <span>Score <b className="text-white">{score}</b></span>
             <span>Level <b className="text-purple-400">{level}</b></span>
             <span>Lines <b className="text-blue-400">{lines}</b></span>
+            {nextPiece && (
+              <span className="flex items-center gap-2">
+                Next
+                <span aria-hidden className="flex flex-col">
+                  {nextPiece.shape.map((row, i) => (
+                    <span key={i} className="flex">
+                      {row.map((cell, j) => (
+                        <span key={j} className="w-2.5 h-2.5" style={{ backgroundColor: cell ? nextPiece.color : 'transparent' }} />
+                      ))}
+                    </span>
+                  ))}
+                </span>
+              </span>
+            )}
           </div>
           <div className={`relative rounded-3xl p-[1px] bg-gradient-to-br from-purple-500/40 via-pink-500/30 to-blue-500/40 ${shake ? 'animate-[shake_0.3s_ease-in-out]' : ''}`}>
             <div className="bg-[#0a0a12] rounded-3xl p-2 md:p-4">
@@ -615,7 +629,7 @@ export default function TetrisPage() {
                 onPointerMove={swipeMove}
                 onPointerUp={swipeEnd}
                 onPointerCancel={() => { swipeRef.current = null }}
-                className="rounded-xl block aspect-[1/2] w-auto h-[calc(100dvh-270px)] min-h-[280px] max-h-[600px] md:pointer-fine:h-[600px] touch-none"
+                className="rounded-xl block aspect-[1/2] w-auto h-[calc(100dvh-290px)] min-h-[280px] max-h-[600px] md:pointer-fine:h-[600px] touch-none"
               />
 
               {flash && <div className="absolute inset-0 bg-white/30 rounded-3xl pointer-events-none animate-pulse" />}
