@@ -375,14 +375,19 @@ export default function TetrisPage() {
     }
   }, [currentPiece, board, gameOver, paused, level, nextPiece])
 
+  const moveDownRef = useRef(moveDown)
+  useEffect(() => {
+    moveDownRef.current = moveDown
+  }, [moveDown])
+
   useEffect(() => {
     if (!started || gameOver || paused) return
     const speed = Math.max(80, 800 - (level - 1) * 80)
-    gameLoopRef.current = setInterval(() => moveDown(), speed)
+    gameLoopRef.current = setInterval(() => moveDownRef.current(), speed)
     return () => {
       if (gameLoopRef.current) clearInterval(gameLoopRef.current)
     }
-  }, [started, gameOver, paused, level, moveDown])
+  }, [started, gameOver, paused, level])
 
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
@@ -456,6 +461,63 @@ export default function TetrisPage() {
     playSound('harddrop')
   }
 
+  // Keep the latest handlers so held buttons never use an old board
+  const actions = { left: touchMoveLeft, right: touchMoveRight, down: touchMoveDown, rotate: touchRotate, drop: touchHardDrop }
+  const actionsRef = useRef(actions)
+  useEffect(() => {
+    actionsRef.current = actions
+  })
+
+  const holdDelayRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const holdRepeatRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const stopHold = useCallback(() => {
+    if (holdDelayRef.current) clearTimeout(holdDelayRef.current)
+    if (holdRepeatRef.current) clearInterval(holdRepeatRef.current)
+  }, [])
+  useEffect(() => stopHold, [stopHold])
+
+  const press = (name: keyof typeof actions, repeat = false) => ({
+    onPointerDown: () => {
+      stopHold()
+      actionsRef.current[name]()
+      if (repeat) {
+        holdDelayRef.current = setTimeout(() => {
+          holdRepeatRef.current = setInterval(() => actionsRef.current[name](), 70)
+        }, 180)
+      }
+    },
+    onPointerUp: stopHold,
+    onPointerLeave: stopHold,
+    onPointerCancel: stopHold,
+    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+    // keyboard activation only; touches are handled on pointer down
+    onClick: (e: React.MouseEvent) => { if (e.detail === 0) actionsRef.current[name]() },
+  })
+
+  const swipeRef = useRef<{ x: number; y: number; lastX: number; moved: boolean } | null>(null)
+  const swipeStart = (e: React.PointerEvent) => {
+    if (e.pointerType === 'mouse') return
+    swipeRef.current = { x: e.clientX, y: e.clientY, lastX: e.clientX, moved: false }
+  }
+  const swipeMove = (e: React.PointerEvent) => {
+    const sw = swipeRef.current
+    if (!sw) return
+    const dx = e.clientX - sw.lastX
+    if (Math.abs(dx) < 28) return
+    actionsRef.current[dx > 0 ? 'right' : 'left']()
+    sw.lastX = e.clientX
+    sw.moved = true
+  }
+  const swipeEnd = (e: React.PointerEvent) => {
+    const sw = swipeRef.current
+    swipeRef.current = null
+    if (!sw || sw.moved) return
+    const dx = e.clientX - sw.x
+    const dy = e.clientY - sw.y
+    if (Math.abs(dx) < 10 && Math.abs(dy) < 10) actionsRef.current.rotate()
+    else if (dy > 60 && dy > Math.abs(dx)) actionsRef.current.drop()
+  }
+
   const startGame = () => {
     setBoard(createBoard())
     setCurrentPiece(randomPiece())
@@ -523,7 +585,7 @@ export default function TetrisPage() {
       </div>
 
       <div className="relative z-10">
-        <div className="flex items-center gap-3 mb-6">
+        <div className="flex items-center gap-3 mb-3 md:mb-6">
           <div className="p-3 rounded-2xl bg-gradient-to-br from-purple-500/20 to-pink-500/20 border border-purple-500/30 backdrop-blur">
             <Gamepad2 className="text-purple-400" size={28} />
           </div>
@@ -531,18 +593,29 @@ export default function TetrisPage() {
             <h1 className="text-3xl font-bold bg-gradient-to-r from-purple-400 via-pink-400 to-purple-400 bg-clip-text text-transparent">
               Tetris
             </h1>
-            <p className="text-gray-400 text-sm">Arrow keys to move, Up to rotate, Space for hard drop</p>
+            <p className="hidden md:block text-gray-400 text-sm">Arrow keys to move, Up to rotate, Space for hard drop</p>
+            <p className="md:hidden text-gray-400 text-sm">Swipe to move, tap to rotate, swipe down to drop</p>
           </div>
         </div>
 
         <div className="flex flex-col md:flex-row gap-6 justify-center items-start">
+          <div className="flex flex-col items-center gap-2 w-full md:w-auto">
+          <div className="flex gap-5 text-sm text-gray-400 md:hidden">
+            <span>Score <b className="text-white">{score}</b></span>
+            <span>Level <b className="text-purple-400">{level}</b></span>
+            <span>Lines <b className="text-blue-400">{lines}</b></span>
+          </div>
           <div className={`relative rounded-3xl p-[1px] bg-gradient-to-br from-purple-500/40 via-pink-500/30 to-blue-500/40 ${shake ? 'animate-[shake_0.3s_ease-in-out]' : ''}`}>
-            <div className="bg-[#0a0a12] rounded-3xl p-4">
+            <div className="bg-[#0a0a12] rounded-3xl p-2 md:p-4">
               <canvas
                 ref={canvasRef}
                 width={COLS * BLOCK_SIZE}
                 height={ROWS * BLOCK_SIZE}
-                className="rounded-xl block"
+                onPointerDown={swipeStart}
+                onPointerMove={swipeMove}
+                onPointerUp={swipeEnd}
+                onPointerCancel={() => { swipeRef.current = null }}
+                className="rounded-xl block aspect-[1/2] w-auto h-[calc(100dvh-270px)] min-h-[280px] max-h-[600px] md:pointer-fine:h-[600px] touch-none"
               />
 
               {flash && <div className="absolute inset-0 bg-white/30 rounded-3xl pointer-events-none animate-pulse" />}
@@ -576,6 +649,16 @@ export default function TetrisPage() {
                 </div>
               )}
             </div>
+          </div>
+
+          {/* Touch controls: small screens and any touch device */}
+          <div className="grid grid-cols-5 gap-2 w-full max-w-sm md:pointer-fine:hidden">
+            <button type="button" aria-label="Move left" {...press('left', true)} className="h-14 rounded-2xl border font-bold text-xl select-none touch-none active:scale-95 transition bg-blue-500/20 border-blue-500/40 text-blue-300">←</button>
+            <button type="button" aria-label="Move right" {...press('right', true)} className="h-14 rounded-2xl border font-bold text-xl select-none touch-none active:scale-95 transition bg-blue-500/20 border-blue-500/40 text-blue-300">→</button>
+            <button type="button" aria-label="Rotate" {...press('rotate')} className="h-14 rounded-2xl border font-bold text-xl select-none touch-none active:scale-95 transition bg-purple-500/20 border-purple-500/40 text-purple-300">↻</button>
+            <button type="button" aria-label="Soft drop" {...press('down', true)} className="h-14 rounded-2xl border font-bold text-xl select-none touch-none active:scale-95 transition bg-yellow-500/20 border-yellow-500/40 text-yellow-300">↓</button>
+            <button type="button" aria-label="Hard drop" {...press('drop')} className="h-14 rounded-2xl border font-bold text-xl select-none touch-none active:scale-95 transition bg-pink-500/30 border-pink-500/40 text-white !text-sm">DROP</button>
+          </div>
           </div>
 
           <div className="flex flex-col gap-4 w-full md:w-56">
@@ -652,41 +735,6 @@ export default function TetrisPage() {
           </div>
         </div>
 
-        {/* Touch Controls (Mobile) */}
-        <div className="flex flex-col items-center gap-3 mt-6 md:hidden">
-          <button
-            onClick={touchRotate}
-            className="w-16 h-16 rounded-2xl bg-gradient-to-br from-purple-500/20 to-pink-500/20 border border-purple-500/40 text-purple-300 font-bold text-xl active:scale-95 transition"
-          >
-            ↑
-          </button>
-          <div className="flex gap-3">
-            <button
-              onClick={touchMoveLeft}
-              className="w-16 h-16 rounded-2xl bg-gradient-to-br from-blue-500/20 to-cyan-500/20 border border-blue-500/40 text-blue-300 font-bold text-xl active:scale-95 transition"
-            >
-              ←
-            </button>
-            <button
-              onClick={touchMoveDown}
-              className="w-16 h-16 rounded-2xl bg-gradient-to-br from-yellow-500/20 to-orange-500/20 border border-yellow-500/40 text-yellow-300 font-bold text-xl active:scale-95 transition"
-            >
-              ↓
-            </button>
-            <button
-              onClick={touchMoveRight}
-              className="w-16 h-16 rounded-2xl bg-gradient-to-br from-blue-500/20 to-cyan-500/20 border border-blue-500/40 text-blue-300 font-bold text-xl active:scale-95 transition"
-            >
-              →
-            </button>
-          </div>
-          <button
-            onClick={touchHardDrop}
-            className="w-52 h-12 rounded-2xl bg-gradient-to-r from-purple-500/30 to-pink-500/30 border border-purple-500/40 text-white font-semibold text-sm active:scale-95 transition"
-          >
-            HARD DROP
-          </button>
-        </div>
       </div>
 
       <style jsx>{`
