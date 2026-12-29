@@ -4,9 +4,9 @@ import { createClient } from '@/lib/supabase'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { ArrowLeft, MessageCircle, Send } from 'lucide-react'
+import { ArrowLeft, MessageCircle, Palette, Send } from 'lucide-react'
 
-type Message = { id: string; sender_id: string; recipient_id: string; content: string; created_at: string }
+type Message = { id: string; sender_id: string; recipient_id: string; content: string; created_at: string; read_at?: string | null }
 type Person = { id: string; display_name: string | null; avatar_url: string | null }
 
 const nameOf = (p?: Person) => p?.display_name || 'Walay ngalan'
@@ -15,6 +15,25 @@ function merge(old: Message[], incoming: Message[]) {
   const map = new Map(old.map((m) => [m.id, m]))
   incoming.forEach((m) => map.set(m.id, m))
   return [...map.values()].sort((a, b) => a.created_at.localeCompare(b.created_at))
+}
+
+// Chat themes: background and my bubble color
+const THEMES = [
+  { id: 'default', name: 'Default', bg: '#1a1a25', bubble: '#2563eb', icon: '' },
+  { id: 'dagat', name: 'Dagat', bg: 'linear-gradient(160deg,#0b2a3f,#06141f)', bubble: 'linear-gradient(135deg,#0891b2,#2563eb)', icon: '🐠' },
+  { id: 'sunset', name: 'Sunset', bg: 'linear-gradient(160deg,#3b1a2f,#1c0f24)', bubble: 'linear-gradient(135deg,#c2410c,#be185d)', icon: '🌅' },
+  { id: 'lasang', name: 'Lasang', bg: 'linear-gradient(160deg,#10291d,#07150f)', bubble: 'linear-gradient(135deg,#15803d,#0f766e)', icon: '🌿' },
+  { id: 'sakura', name: 'Sakura', bg: 'linear-gradient(160deg,#3a1d31,#1d0f1c)', bubble: 'linear-gradient(135deg,#db2777,#9333ea)', icon: '🌸' },
+  { id: 'gabii', name: 'Gabii', bg: 'linear-gradient(160deg,#17153b,#07060f)', bubble: 'linear-gradient(135deg,#6d28d9,#4338ca)', icon: '✨' },
+]
+
+function dayLabel(iso: string) {
+  const d = new Date(iso)
+  const today = new Date()
+  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1)
+  if (d.toDateString() === today.toDateString()) return 'Karon'
+  if (d.toDateString() === yesterday.toDateString()) return 'Gahapon'
+  return d.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
 function Avatar({ person }: { person?: Person }) {
@@ -39,6 +58,12 @@ export default function MessagesPage() {
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
   const bottomRef = useRef<HTMLDivElement>(null)
+  const [themes, setThemes] = useState<Record<string, string>>({})
+  const [picking, setPicking] = useState(false)
+
+  useEffect(() => {
+    try { setThemes(JSON.parse(localStorage.getItem('chat-themes') || '{}')) } catch {}
+  }, [])
 
   const remember = (list: Person[]) =>
     setPeople((old) => ({ ...old, ...Object.fromEntries(list.map((p) => [p.id, p])) }))
@@ -73,6 +98,9 @@ export default function MessagesPage() {
       .on('postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'messages', filter: `recipient_id=eq.${me}` },
         (payload) => setMessages((old) => merge(old, [payload.new as Message])))
+      .on('postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'messages', filter: `sender_id=eq.${me}` },
+        (payload) => setMessages((old) => merge(old, [payload.new as Message])))
       .subscribe((status) => { if (status === 'SUBSCRIBED') load() })
     return () => { supabase.removeChannel(channel) }
   }, [me, supabase, load])
@@ -104,19 +132,47 @@ export default function MessagesPage() {
 
   const thread = messages.filter((m) => partnerOf(m) === active)
 
+  const unreadFrom = (id: string) => messages.filter((m) => m.sender_id === id && m.recipient_id === me && m.read_at === null).length
+  const activeUnread = active ? unreadFrom(active) : 0
+  const lastMine = [...thread].reverse().find((m) => m.sender_id === me)
+
+  // Mark the open chat as read, only while the tab is actually visible
+  useEffect(() => {
+    if (!activeUnread) return
+    const markRead = async () => {
+      if (document.visibilityState !== 'visible') return
+      const { data } = await supabase.from('messages').update({ read_at: new Date().toISOString() })
+        .eq('recipient_id', me).eq('sender_id', active).is('read_at', null).select()
+      if (data) setMessages((old) => merge(old, data as Message[]))
+    }
+    markRead()
+    document.addEventListener('visibilitychange', markRead)
+    return () => document.removeEventListener('visibilitychange', markRead)
+  }, [active, activeUnread, me, supabase])
+
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ block: 'nearest' })
   }, [active, thread.length])
 
+  const theme = THEMES.find((t) => t.id === themes[active]) || THEMES[0]
+
+  const chooseTheme = (id: string) => {
+    const next = { ...themes, [active]: id }
+    setThemes(next)
+    setPicking(false)
+    try { localStorage.setItem('chat-themes', JSON.stringify(next)) } catch {}
+  }
+
   const open = (person: Person) => {
+    setPicking(false)
     remember([person])
     setActive(person.id)
     setSearch('')
     setText('')
   }
 
-  const send = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const send = async (e?: React.FormEvent) => {
+    e?.preventDefault()
     const content = text.trim()
     if (!content || !active || sending) return
     setSending(true)
@@ -130,22 +186,25 @@ export default function MessagesPage() {
 
   const row = (person: Person, preview?: string) => (
     <button key={person.id} onClick={() => open(person)}
-      className={`w-full flex items-center gap-3 p-3 rounded-xl text-left transition ${active === person.id ? 'bg-blue-500/15' : 'hover:bg-white/5'}`}>
+      className={`w-full flex items-center gap-3 p-3 mb-1 rounded-2xl text-left border transition ${active === person.id ? 'bg-gradient-to-r from-blue-500/20 to-purple-500/20 border-blue-500/30' : 'border-transparent hover:bg-white/5'}`}>
       <Avatar person={person} />
       <span className="min-w-0">
         <span className="block text-sm font-medium text-white truncate">{nameOf(person)}</span>
-        {preview && <span className="block text-xs text-gray-500 truncate">{preview}</span>}
+        {preview && <span className={`block text-xs truncate ${unreadFrom(person.id) ? 'text-white font-semibold' : 'text-gray-500'}`}>{preview}</span>}
       </span>
+      {unreadFrom(person.id) > 0 && (
+        <span className="ml-auto shrink-0 min-w-5 h-5 px-1.5 rounded-full bg-blue-600 text-white text-[11px] font-bold flex items-center justify-center">{unreadFrom(person.id)}</span>
+      )}
     </button>
   )
 
   return (
-    <div className="max-w-5xl mx-auto flex h-[calc(100dvh-7rem)] md:h-[calc(100dvh-10rem)] rounded-2xl border border-gray-800 bg-[#1a1a25] overflow-hidden">
+    <div className="-mx-4 -mb-4 md:-m-8 flex h-[calc(100dvh-4rem)] md:h-dvh border-t md:border-t-0 border-gray-800 bg-[#1a1a25] overflow-hidden">
       <section className={`${active ? 'hidden md:flex' : 'flex'} w-full md:w-72 flex-col border-r border-gray-800`}>
         <div className="p-3 border-b border-gray-800">
-          <h1 className="text-lg font-bold text-white mb-2">Messages</h1>
+          <h1 className="text-2xl font-bold mb-3 bg-gradient-to-r from-blue-400 to-purple-500 bg-clip-text text-transparent">Messages</h1>
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Pangita ug user..."
-            className="w-full rounded-xl bg-[#0f0f17] border border-gray-800 px-3 py-2 text-base md:text-sm text-white outline-none focus:border-blue-500/60" />
+            className="w-full rounded-full bg-[#0f0f17] border border-gray-800 px-4 py-2.5 text-base md:text-sm text-white outline-none focus:border-blue-500/60" />
         </div>
         <div className="flex-1 overflow-y-auto p-2">
           {search.trim()
@@ -159,32 +218,76 @@ export default function MessagesPage() {
 
       <section className={`${active ? 'flex' : 'hidden md:flex'} flex-1 min-w-0 flex-col`}>
         {!active ? (
-          <div className="m-auto text-center text-gray-500">
-            <MessageCircle size={40} className="mx-auto mb-2" />
-            <p className="text-sm">Pagpili ug chat</p>
+          <div className="m-auto text-center px-6">
+            <span className="mx-auto mb-4 flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-br from-blue-500/20 to-purple-500/20 text-blue-300">
+              <MessageCircle size={36} />
+            </span>
+            <p className="font-semibold text-white">Imong mga message</p>
+            <p className="text-sm text-gray-500">Pagpili ug chat o pangitaa ang imong amigo.</p>
           </div>
         ) : (
           <>
             <div className="flex items-center gap-3 p-3 border-b border-gray-800">
               <button onClick={() => setActive('')} aria-label="Balik" className="md:hidden p-2 text-gray-400"><ArrowLeft size={20} /></button>
               <Avatar person={people[active]} />
-              <p className="font-semibold text-white truncate">{nameOf(people[active])}</p>
+              <p className="text-lg font-semibold text-white truncate">{nameOf(people[active])}</p>
+              <button type="button" onClick={() => setPicking(!picking)} aria-label="Ilisi ang theme" aria-expanded={picking} className="ml-auto p-2 text-gray-400 hover:text-white"><Palette size={20} /></button>
             </div>
-            <div className="flex-1 overflow-y-auto p-3 space-y-2">
-              {thread.map((m) => (
-                <div key={m.id} className={`flex ${m.sender_id === me ? 'justify-end' : 'justify-start'}`}>
-                  <div className={`max-w-[80%] rounded-2xl px-3 py-2 ${m.sender_id === me ? 'bg-blue-600 text-white' : 'bg-[#0f0f17] text-gray-200'}`}>
-                    <p className="text-sm whitespace-pre-wrap break-words">{m.content}</p>
-                    <p className="text-[10px] opacity-60 text-right">{new Date(m.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</p>
+            {picking && (
+              <div className="flex gap-3 overflow-x-auto p-3 border-b border-gray-800">
+                {THEMES.map((t) => (
+                  <button key={t.id} type="button" onClick={() => chooseTheme(t.id)} aria-pressed={theme.id === t.id} className="shrink-0 flex flex-col items-center gap-1 text-[11px] text-gray-400">
+                    <span className={`w-10 h-10 rounded-full flex items-center justify-center border-2 ${theme.id === t.id ? 'border-white' : 'border-transparent'}`} style={{ background: t.bubble }}>{t.icon}</span>
+                    {t.name}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="flex-1 overflow-y-auto px-3 md:px-6 py-4 flex flex-col" style={{ background: theme.bg }}>
+              <div className="mt-auto" />
+              {thread.length === 0 && <p className="text-center text-sm text-gray-400 pb-4">Ingna ug “Hi” 👋</p>}
+              {thread.map((m, i) => {
+                const mine = m.sender_id === me
+                const newDay = i === 0 || dayLabel(thread[i - 1].created_at) !== dayLabel(m.created_at)
+                const next = thread[i + 1]
+                // last bubble in a run from the same person gets the avatar and time
+                const last = !next || next.sender_id !== m.sender_id || dayLabel(next.created_at) !== dayLabel(m.created_at)
+                  || Date.parse(next.created_at) - Date.parse(m.created_at) > 5 * 60000
+                return (
+                  <div key={m.id}>
+                    {newDay && (
+                      <p className="my-3 mx-auto w-fit rounded-full bg-black/30 px-3 py-1 text-[11px] text-gray-300">{dayLabel(m.created_at)}</p>
+                    )}
+                    <div className={`flex items-end gap-2 ${mine ? 'justify-end' : 'justify-start'} ${last ? 'mb-3' : 'mb-0.5'}`}>
+                      {!mine && <span className="w-10 shrink-0">{last && <Avatar person={people[active]} />}</span>}
+                      <div className={`flex max-w-[75%] flex-col ${mine ? 'items-end' : 'items-start'}`}>
+                        <p className={`rounded-3xl px-4 py-2.5 text-[15px] whitespace-pre-wrap break-words shadow-md ${mine ? 'text-white' : 'bg-white/10 text-gray-100'} ${last ? (mine ? 'rounded-br-md' : 'rounded-bl-md') : ''}`}
+                          style={mine ? { background: theme.bubble } : undefined}>{m.content}</p>
+                        {last && (
+                          <p className="mt-1 px-1 text-[11px] text-gray-400">
+                            {new Date(m.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+                            {m.id === lastMine?.id && m.read_at ? ', Seen' : ''}
+                          </p>
+                        )}
+                        {!last && m.id === lastMine?.id && m.read_at && <p className="text-[11px] text-gray-400">Seen</p>}
+                      </div>
+                    </div>
                   </div>
-                </div>
-              ))}
+                )
+              })}
               <div ref={bottomRef} />
             </div>
-            <form onSubmit={send} className="flex gap-2 p-3 border-t border-gray-800">
-              <input value={text} onChange={(e) => setText(e.target.value)} maxLength={2000} placeholder="Pagsulat ug message..."
-                className="flex-1 min-w-0 rounded-xl bg-[#0f0f17] border border-gray-800 px-3 py-2 text-base md:text-sm text-white outline-none focus:border-blue-500/60" />
-              <button type="submit" disabled={sending || !text.trim()} aria-label="Send" className="rounded-xl bg-blue-600 px-4 text-white disabled:opacity-40"><Send size={18} /></button>
+            <form onSubmit={send} className="flex gap-2 p-3 md:pr-24 border-t border-gray-800">
+              <textarea value={text} onChange={(e) => setText(e.target.value)} maxLength={2000} rows={1} placeholder="Pagsulat ug message..."
+                onKeyDown={(e) => {
+                  // Enter sends on computers; phones keep Enter as a new line
+                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && window.matchMedia('(pointer: fine)').matches) {
+                    e.preventDefault()
+                    send()
+                  }
+                }}
+                className="field-sizing-content max-h-32 resize-none flex-1 min-w-0 rounded-3xl bg-[#0f0f17] border border-gray-800 px-4 py-2.5 text-base md:text-sm text-white outline-none focus:border-blue-500/60" />
+              <button type="submit" disabled={sending || !text.trim()} aria-label="Send" style={{ background: theme.bubble }} className="self-end flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white transition active:scale-95 disabled:opacity-40"><Send size={18} /></button>
             </form>
           </>
         )}
