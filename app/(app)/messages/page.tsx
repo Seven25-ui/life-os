@@ -1,10 +1,12 @@
 'use client'
 
+import Backdrop from '@/components/Backdrop'
 import { createClient } from '@/lib/supabase'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { ArrowLeft, ImagePlus, MessageCircle, Palette, Send } from 'lucide-react'
+import { ArrowLeft, ImagePlus, MessageCircle, Palette, Send, X } from 'lucide-react'
 
 type Message = { id: string; sender_id: string; recipient_id: string; content: string; created_at: string; read_at?: string | null; image_path?: string | null }
 type Person = { id: string; display_name: string | null; avatar_url: string | null }
@@ -231,7 +233,12 @@ export default function MessagesPage() {
   )
 
   return (
-    <div className="-mx-4 -mb-4 md:mx-auto md:mb-0 md:max-w-4xl flex h-[calc(100dvh-4rem)] md:h-[min(680px,calc(100dvh-4rem))] border-t md:border md:rounded-3xl md:shadow-2xl border-white/10 bg-gradient-to-br from-blue-600/10 via-transparent to-purple-600/15 overflow-hidden">
+    <div className="fixed inset-x-0 top-0 z-[60] flex h-dvh items-center justify-center bg-[#0f0f17] md:p-6"
+      onMouseDown={(e) => { if (e.target === e.currentTarget) router.push('/dashboard') }}>
+    <Backdrop color={theme.bubble} />
+    <div className="relative h-full w-full md:h-[min(680px,calc(100%-6rem))] md:max-w-4xl">
+    <Link href="/dashboard" aria-label="Balik sa Dashboard" className={`${active ? 'hidden md:flex' : 'flex'} absolute right-3 top-3 z-10 h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-white/10 text-gray-200 hover:bg-white/20 md:right-0 md:-top-12`}><X size={20} /></Link>
+    <div className="flex h-full w-full md:border md:rounded-3xl md:shadow-2xl border-white/10 bg-gradient-to-br from-blue-600/10 via-transparent to-purple-600/15 overflow-hidden">
       <section className={`${active ? 'hidden md:flex' : 'flex'} w-full md:w-72 flex-col border-r border-white/10 bg-white/[0.03] backdrop-blur-xl`}>
         <div className="p-4 border-b border-white/10">
           <h1 className="text-2xl font-bold mb-3 bg-gradient-to-r from-blue-400 to-purple-500 bg-clip-text text-transparent">Messages</h1>
@@ -333,6 +340,8 @@ export default function MessagesPage() {
           </>
         )}
       </section>
+    </div>
+    </div>
     </div>
   )
 }

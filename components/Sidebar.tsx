@@ -19,6 +19,7 @@ export default function Sidebar() {
   const [avatar, setAvatar] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [unread, setUnread] = useState(0)
 
   useEffect(() => {
     const fetchProfile = async () => {
@@ -36,6 +37,31 @@ export default function Sidebar() {
     }
     fetchProfile()
   }, [supabase])
+
+  // Unread message count, updated live
+  useEffect(() => {
+    const client = createClient()
+    let channel: ReturnType<typeof client.channel> | null = null
+    let stopped = false
+    const start = async () => {
+      const { data: { user } } = await client.auth.getUser()
+      if (!user || stopped) return
+      const count = async () => {
+        const { count } = await client.from('messages').select('id', { count: 'exact', head: true })
+          .eq('recipient_id', user.id).is('read_at', null)
+        if (!stopped) setUnread(count || 0)
+      }
+      channel = client.channel(`unread-${user.id}-${Date.now()}`)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'messages', filter: `recipient_id=eq.${user.id}` }, count)
+        .subscribe((status) => { if (status === 'SUBSCRIBED') count() })
+      count()
+    }
+    start()
+    return () => {
+      stopped = true
+      if (channel) client.removeChannel(channel)
+    }
+  }, [])
 
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
@@ -84,6 +110,7 @@ export default function Sidebar() {
         className="md:hidden fixed top-4 left-4 z-50 bg-[#1a1a25] border border-gray-800 p-2 rounded-xl text-white"
       >
         {mobileOpen ? <X size={20} /> : <Menu size={20} />}
+        {unread > 0 && !mobileOpen && <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-red-500" />}
       </button>
 
       {mobileOpen && (
@@ -132,6 +159,9 @@ export default function Sidebar() {
                 >
                   <Icon size={18} />
                   <span className="font-medium text-sm">{item.label}</span>
+                  {item.href === '/messages' && unread > 0 && (
+                    <span className="ml-auto min-w-5 h-5 px-1.5 rounded-full bg-red-500 text-white text-[11px] font-bold flex items-center justify-center">{unread > 99 ? '99+' : unread}</span>
+                  )}
                 </Link>
               )
             })}
