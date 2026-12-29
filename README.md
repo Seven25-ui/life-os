@@ -1,6 +1,6 @@
 ﻿# Life OS - All-in-One Personal Dashboard
 
-Modern, full-stack personal productivity dashboard built with Next.js 16, Supabase, and Tailwind CSS. Manage notes, tasks, bookmarks, calendar, goals, journal, habits, recipes, expenses, music, games, daily reads, and profile in one place.
+Modern, full-stack personal productivity dashboard built with Next.js 16, Supabase, and Tailwind CSS. Manage notes, tasks, bookmarks, calendar, goals, journal, habits, recipes, expenses, music, gallery, tetris, daily reads, and profile in one place.
 
 ## Live Demo
 
@@ -35,10 +35,11 @@ Modern, full-stack personal productivity dashboard built with Next.js 16, Supaba
 - **Recipes** - Title, ingredients, instructions, tags
 - **Expenses** - Amount, category, date, notes, summary stats, spending by category
 - **Music Player** - YouTube links and direct MP3 URLs, playlists, shuffle, repeat, favorites, mini floating widget
-- **Games** - Quiz game with sound effects, difficulty, categories, streak, high score
+- **Gallery** - Photo upload with compression, masonry grid, captions, full view modal, drag-drop
+- **Tetris** - Classic block stacking with sound effects, extreme background music, particle effects, touch controls, 2D mountain background
 - **Daily Reads** - 60 stories across 6 categories with Load More and full modal view
 - **Profile** - Display name, bio, avatar upload via Supabase Storage
-- **Global Search** - Ctrl + K search across notes, tasks, bookmarks, recipes, expenses, music
+- **Global Search** - Ctrl + K search across notes, tasks, bookmarks, recipes, expenses, music, gallery
 - **Toast Notifications** - Sonner feedback on actions
 - **Mobile Responsive** - Hamburger sidebar on small screens
 - **Clean Dark Theme** - Gradient accents, blurred glow background
@@ -66,6 +67,7 @@ Modern, full-stack personal productivity dashboard built with Next.js 16, Supaba
 - expenses
 - music
 - playlists
+- gallery
 - profiles
 
 All tables use Row Level Security (RLS) with policies restricting access to the authenticated user.
@@ -73,7 +75,8 @@ All tables use Row Level Security (RLS) with policies restricting access to the 
 ## Storage
 
 - Bucket: `avatars` (public)
-- Policies: public select, authenticated insert/update
+- Bucket: `life-os-gallery` (public)
+- Policies: public select, authenticated insert/update/delete
 
 ## Getting Started
 
@@ -127,6 +130,7 @@ All tables use Row Level Security (RLS) with policies restricting access to the 
           expenses/page.tsx
           music/page.tsx
           games/page.tsx
+          gallery/page.tsx
           profile/page.tsx
           about/page.tsx
           terms/page.tsx

@@ -36,6 +36,7 @@ export default function Footer() {
               <li><Link href="/calendar" className="hover:text-blue-400 transition">Calendar</Link></li>
               <li><Link href="/games" className="hover:text-blue-400 transition">Games</Link></li>
               <li><Link href="/music" className="hover:text-blue-400 transition">Music</Link></li>
+              <li><Link href="/gallery" className="hover:text-blue-400 transition">Gallery</Link></li>
             </ul>
           </div>
 
