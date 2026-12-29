@@ -19,12 +19,12 @@ function merge(old: Message[], incoming: Message[]) {
 
 // Chat themes: background and my bubble color
 const THEMES = [
-  { id: 'default', name: 'Default', bg: '#1a1a25', bubble: '#2563eb', icon: '' },
-  { id: 'dagat', name: 'Dagat', bg: 'linear-gradient(160deg,#0b2a3f,#06141f)', bubble: 'linear-gradient(135deg,#0891b2,#2563eb)', icon: '🐠' },
-  { id: 'sunset', name: 'Sunset', bg: 'linear-gradient(160deg,#3b1a2f,#1c0f24)', bubble: 'linear-gradient(135deg,#c2410c,#be185d)', icon: '🌅' },
-  { id: 'lasang', name: 'Lasang', bg: 'linear-gradient(160deg,#10291d,#07150f)', bubble: 'linear-gradient(135deg,#15803d,#0f766e)', icon: '🌿' },
-  { id: 'sakura', name: 'Sakura', bg: 'linear-gradient(160deg,#3a1d31,#1d0f1c)', bubble: 'linear-gradient(135deg,#db2777,#9333ea)', icon: '🌸' },
-  { id: 'gabii', name: 'Gabii', bg: 'linear-gradient(160deg,#17153b,#07060f)', bubble: 'linear-gradient(135deg,#6d28d9,#4338ca)', icon: '✨' },
+  { id: 'default', other: 'rgba(96,165,250,0.18)', name: 'Default', bg: 'transparent', bubble: '#2563eb', icon: '' },
+  { id: 'dagat', other: 'rgba(34,211,238,0.18)', name: 'Dagat', bg: 'linear-gradient(160deg,#0b2a3f99,#06141f80)', bubble: 'linear-gradient(135deg,#0891b2,#2563eb)', icon: '🐠' },
+  { id: 'sunset', other: 'rgba(251,146,60,0.18)', name: 'Sunset', bg: 'linear-gradient(160deg,#3b1a2f99,#1c0f2480)', bubble: 'linear-gradient(135deg,#c2410c,#be185d)', icon: '🌅' },
+  { id: 'lasang', other: 'rgba(74,222,128,0.18)', name: 'Lasang', bg: 'linear-gradient(160deg,#10291d99,#07150f80)', bubble: 'linear-gradient(135deg,#15803d,#0f766e)', icon: '🌿' },
+  { id: 'sakura', other: 'rgba(244,114,182,0.18)', name: 'Sakura', bg: 'linear-gradient(160deg,#3a1d3199,#1d0f1c80)', bubble: 'linear-gradient(135deg,#db2777,#9333ea)', icon: '🌸' },
+  { id: 'gabii', other: 'rgba(167,139,250,0.18)', name: 'Gabii', bg: 'linear-gradient(160deg,#17153b99,#07060f80)', bubble: 'linear-gradient(135deg,#6d28d9,#4338ca)', icon: '✨' },
 ]
 
 function dayLabel(iso: string) {
@@ -199,12 +199,12 @@ export default function MessagesPage() {
   )
 
   return (
-    <div className="-mx-4 -mb-4 md:-m-8 flex h-[calc(100dvh-4rem)] md:h-dvh border-t md:border-t-0 border-gray-800 bg-[#1a1a25] overflow-hidden">
-      <section className={`${active ? 'hidden md:flex' : 'flex'} w-full md:w-72 flex-col border-r border-gray-800`}>
-        <div className="p-3 border-b border-gray-800">
+    <div className="-mx-4 -mb-4 md:mx-auto md:mb-0 md:max-w-4xl flex h-[calc(100dvh-4rem)] md:h-[min(680px,calc(100dvh-4rem))] border-t md:border md:rounded-3xl md:shadow-2xl border-white/10 bg-gradient-to-br from-blue-600/10 via-transparent to-purple-600/15 overflow-hidden">
+      <section className={`${active ? 'hidden md:flex' : 'flex'} w-full md:w-72 flex-col border-r border-white/10 bg-white/[0.03] backdrop-blur-xl`}>
+        <div className="p-4 border-b border-white/10">
           <h1 className="text-2xl font-bold mb-3 bg-gradient-to-r from-blue-400 to-purple-500 bg-clip-text text-transparent">Messages</h1>
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Pangita ug user..."
-            className="w-full rounded-full bg-[#0f0f17] border border-gray-800 px-4 py-2.5 text-base md:text-sm text-white outline-none focus:border-blue-500/60" />
+            className="w-full rounded-full bg-white/5 border border-white/10 px-4 py-2.5 text-base md:text-sm text-white outline-none focus:border-blue-500/60" />
         </div>
         <div className="flex-1 overflow-y-auto p-2">
           {search.trim()
@@ -227,14 +227,14 @@ export default function MessagesPage() {
           </div>
         ) : (
           <>
-            <div className="flex items-center gap-3 p-3 border-b border-gray-800">
+            <div className="flex items-center gap-3 p-3 border-b border-white/10 bg-white/5 backdrop-blur-xl">
               <button onClick={() => setActive('')} aria-label="Balik" className="md:hidden p-2 text-gray-400"><ArrowLeft size={20} /></button>
               <Avatar person={people[active]} />
               <p className="text-lg font-semibold text-white truncate">{nameOf(people[active])}</p>
               <button type="button" onClick={() => setPicking(!picking)} aria-label="Ilisi ang theme" aria-expanded={picking} className="ml-auto p-2 text-gray-400 hover:text-white"><Palette size={20} /></button>
             </div>
             {picking && (
-              <div className="flex gap-3 overflow-x-auto p-3 border-b border-gray-800">
+              <div className="flex gap-3 overflow-x-auto p-3 border-b border-white/10">
                 {THEMES.map((t) => (
                   <button key={t.id} type="button" onClick={() => chooseTheme(t.id)} aria-pressed={theme.id === t.id} className="shrink-0 flex flex-col items-center gap-1 text-[11px] text-gray-400">
                     <span className={`w-10 h-10 rounded-full flex items-center justify-center border-2 ${theme.id === t.id ? 'border-white' : 'border-transparent'}`} style={{ background: t.bubble }}>{t.icon}</span>
@@ -261,8 +261,8 @@ export default function MessagesPage() {
                     <div className={`flex items-end gap-2 ${mine ? 'justify-end' : 'justify-start'} ${last ? 'mb-3' : 'mb-0.5'}`}>
                       {!mine && <span className="w-10 shrink-0">{last && <Avatar person={people[active]} />}</span>}
                       <div className={`flex max-w-[75%] flex-col ${mine ? 'items-end' : 'items-start'}`}>
-                        <p className={`rounded-3xl px-4 py-2.5 text-[15px] whitespace-pre-wrap break-words shadow-md ${mine ? 'text-white' : 'bg-white/10 text-gray-100'} ${last ? (mine ? 'rounded-br-md' : 'rounded-bl-md') : ''}`}
-                          style={mine ? { background: theme.bubble } : undefined}>{m.content}</p>
+                        <p className={`rounded-3xl px-4 py-2.5 text-[15px] whitespace-pre-wrap break-words shadow-md ${mine ? 'text-white' : 'text-gray-100 border border-white/10 backdrop-blur'} ${last ? (mine ? 'rounded-br-md' : 'rounded-bl-md') : ''}`}
+                          style={{ background: mine ? theme.bubble : theme.other }}>{m.content}</p>
                         {last && (
                           <p className="mt-1 px-1 text-[11px] text-gray-400">
                             {new Date(m.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
@@ -277,7 +277,7 @@ export default function MessagesPage() {
               })}
               <div ref={bottomRef} />
             </div>
-            <form onSubmit={send} className="flex gap-2 p-3 md:pr-24 border-t border-gray-800">
+            <form onSubmit={send} className="flex gap-2 p-3 border-t border-white/10 bg-white/5 backdrop-blur-xl">
               <textarea value={text} onChange={(e) => setText(e.target.value)} maxLength={2000} rows={1} placeholder="Pagsulat ug message..."
                 onKeyDown={(e) => {
                   // Enter sends on computers; phones keep Enter as a new line
@@ -286,7 +286,7 @@ export default function MessagesPage() {
                     send()
                   }
                 }}
-                className="field-sizing-content max-h-32 resize-none flex-1 min-w-0 rounded-3xl bg-[#0f0f17] border border-gray-800 px-4 py-2.5 text-base md:text-sm text-white outline-none focus:border-blue-500/60" />
+                className="field-sizing-content max-h-32 resize-none flex-1 min-w-0 rounded-3xl bg-white/5 border border-white/10 px-4 py-2.5 text-base md:text-sm text-white outline-none focus:border-blue-500/60" />
               <button type="submit" disabled={sending || !text.trim()} aria-label="Send" style={{ background: theme.bubble }} className="self-end flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white transition active:scale-95 disabled:opacity-40"><Send size={18} /></button>
             </form>
           </>
