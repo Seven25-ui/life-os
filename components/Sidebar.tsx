@@ -128,8 +128,8 @@ export default function Sidebar() {
                       : 'text-gray-400 hover:bg-gray-800/50 hover:text-white'
                   }`}
                 >
-                  <Icon size={20} />
-                  <span className="font-medium">{item.label}</span>
+                  <Icon size={18} />
+                  <span className="font-medium text-sm">{item.label}</span>
                 </Link>
               )
             })}
@@ -146,7 +146,7 @@ export default function Sidebar() {
               </div>
             )}
             <div className="min-w-0">
-              <p className="text-xs text-gray-500">Logged in as</p>
+              <p className="text-xs text-gray-500 uppercase tracking-wider">Logged in as</p>
               <p className="text-sm text-gray-300 truncate">{name}</p>
             </div>
           </div>
