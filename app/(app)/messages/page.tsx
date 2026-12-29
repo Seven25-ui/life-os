@@ -4,9 +4,9 @@ import { createClient } from '@/lib/supabase'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { ArrowLeft, MessageCircle, Palette, Send } from 'lucide-react'
+import { ArrowLeft, ImagePlus, MessageCircle, Palette, Send } from 'lucide-react'
 
-type Message = { id: string; sender_id: string; recipient_id: string; content: string; created_at: string; read_at?: string | null }
+type Message = { id: string; sender_id: string; recipient_id: string; content: string; created_at: string; read_at?: string | null; image_path?: string | null }
 type Person = { id: string; display_name: string | null; avatar_url: string | null }
 
 const nameOf = (p?: Person) => p?.display_name || 'Walay ngalan'
@@ -36,6 +36,21 @@ function dayLabel(iso: string) {
   return d.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
+// Pictures are private, so each one is shown through a temporary signed link
+function ChatImage({ path, onLoad }: { path: string; onLoad: () => void }) {
+  const [url, setUrl] = useState('')
+  useEffect(() => {
+    createClient().storage.from('chat-images').createSignedUrl(path, 3600)
+      .then(({ data }) => { if (data) setUrl(data.signedUrl) })
+  }, [path])
+  if (!url) return <span className="block h-40 w-52 animate-pulse rounded-2xl bg-white/10" />
+  return (
+    <a href={url} target="_blank" rel="noreferrer">
+      <img src={url} alt="Picture" onLoad={onLoad} className="max-h-64 max-w-full rounded-2xl object-cover" />
+    </a>
+  )
+}
+
 function Avatar({ person }: { person?: Person }) {
   return person?.avatar_url ? (
     <img src={person.avatar_url} alt="" className="w-10 h-10 shrink-0 rounded-full object-cover" />
@@ -60,6 +75,7 @@ export default function MessagesPage() {
   const bottomRef = useRef<HTMLDivElement>(null)
   const [themes, setThemes] = useState<Record<string, string>>({})
   const [picking, setPicking] = useState(false)
+  const [uploading, setUploading] = useState(false)
 
   useEffect(() => {
     try { setThemes(JSON.parse(localStorage.getItem('chat-themes') || '{}')) } catch {}
@@ -154,6 +170,22 @@ export default function MessagesPage() {
     bottomRef.current?.scrollIntoView({ block: 'nearest' })
   }, [active, thread.length])
 
+  const sendImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file || !active || uploading) return
+    if (!['image/jpeg', 'image/png', 'image/gif', 'image/webp'].includes(file.type)) { toast.error('JPG, PNG, GIF o WEBP lang'); return }
+    if (file.size > 5 * 1024 * 1024) { toast.error('Dako ra kaayo. 5 MB ang limit'); return }
+    setUploading(true)
+    const to = active
+    const path = `${me}/${to}/${crypto.randomUUID()}.${file.type.split('/')[1]}`
+    const up = await supabase.storage.from('chat-images').upload(path, file)
+    const res = up.error ? null : await supabase.from('messages').insert({ recipient_id: to, content: '', image_path: path }).select().single()
+    setUploading(false)
+    if (!res || res.error) { toast.error('Wala na-send ang picture'); return }
+    setMessages((old) => merge(old, [res.data as Message]))
+  }
+
   const theme = THEMES.find((t) => t.id === themes[active]) || THEMES[0]
 
   const chooseTheme = (id: string) => {
@@ -209,7 +241,7 @@ export default function MessagesPage() {
         <div className="flex-1 overflow-y-auto p-2">
           {search.trim()
             ? results.map((p) => row(p))
-            : chats.map(([id, m]) => row(people[id] || { id, display_name: null, avatar_url: null }, m.content))}
+            : chats.map(([id, m]) => row(people[id] || { id, display_name: null, avatar_url: null }, m.content || '📷 Picture'))}
           {!search.trim() && chats.length === 0 && (
             <p className="p-4 text-sm text-gray-500">Wala pay chat. Pangitaa ang ngalan sa imong amigo sa taas.</p>
           )}
@@ -261,8 +293,13 @@ export default function MessagesPage() {
                     <div className={`flex items-end gap-2 ${mine ? 'justify-end' : 'justify-start'} ${last ? 'mb-3' : 'mb-0.5'}`}>
                       {!mine && <span className="w-10 shrink-0">{last && <Avatar person={people[active]} />}</span>}
                       <div className={`flex max-w-[75%] flex-col ${mine ? 'items-end' : 'items-start'}`}>
+                        {m.image_path && (
+                          <ChatImage path={m.image_path} onLoad={() => bottomRef.current?.scrollIntoView({ block: 'nearest' })} />
+                        )}
+                        {m.content && (
                         <p className={`rounded-3xl px-4 py-2.5 text-[15px] whitespace-pre-wrap break-words shadow-md ${mine ? 'text-white' : 'text-gray-100 border border-white/10 backdrop-blur'} ${last ? (mine ? 'rounded-br-md' : 'rounded-bl-md') : ''}`}
                           style={{ background: mine ? theme.bubble : theme.other }}>{m.content}</p>
+                        )}
                         {last && (
                           <p className="mt-1 px-1 text-[11px] text-gray-400">
                             {new Date(m.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
@@ -278,6 +315,10 @@ export default function MessagesPage() {
               <div ref={bottomRef} />
             </div>
             <form onSubmit={send} className="flex gap-2 p-3 border-t border-white/10 bg-white/5 backdrop-blur-xl">
+              <label className={`self-end flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-white/5 text-gray-300 hover:bg-white/10 ${uploading ? 'animate-pulse pointer-events-none' : ''}`}>
+                <ImagePlus size={20} />
+                <input type="file" accept="image/jpeg,image/png,image/gif,image/webp" onChange={sendImage} disabled={uploading} aria-label="Send picture" className="sr-only" />
+              </label>
               <textarea value={text} onChange={(e) => setText(e.target.value)} maxLength={2000} rows={1} placeholder="Pagsulat ug message..."
                 onKeyDown={(e) => {
                   // Enter sends on computers; phones keep Enter as a new line
