@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 
 import { Mail, ExternalLink } from 'lucide-react'
 
@@ -22,12 +22,12 @@ export default function ContactPage() {
             href="mailto:guardianagene6@gmail.com"
             className="flex items-center gap-4 bg-[#0f0f17] border border-gray-800 rounded-xl p-5 hover:border-blue-500/40 transition group"
           >
-            <div className="p-3 rounded-xl bg-blue-500/10 border border-blue-500/20">
+            <div className="p-3 rounded-xl bg-blue-500/10 border border-blue-500/20 shrink-0">
               <Mail className="text-blue-400" size={22} />
             </div>
             <div>
               <p className="text-xs text-gray-500">Email</p>
-              <p className="text-white font-medium group-hover:text-blue-400 transition">
+              <p className="text-white font-medium group-hover:text-blue-400 transition text-sm break-all">
                 guardianagene6@gmail.com
               </p>
             </div>
