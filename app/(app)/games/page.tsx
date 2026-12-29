@@ -64,6 +64,7 @@ export default function TetrisPage() {
   const [shake, setShake] = useState(false)
   const [flash, setFlash] = useState(false)
   const [musicOn, setMusicOn] = useState(true)
+  const [starPositions, setStarPositions] = useState<{left: number, top: number, opacity: number, delay: number}[]>([])
   const [soundOn, setSoundOn] = useState(true)
 
   const gameLoopRef = useRef<NodeJS.Timeout | null>(null)
