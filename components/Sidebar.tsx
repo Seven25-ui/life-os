@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react'
 import {
   LayoutDashboard, FileText, CheckSquare, Bookmark, LogOut,
   Search, Menu, X, Calendar, Target, BookOpen, Flame,
-  ChefHat, User, Wallet, Gamepad2, Disc3, ImageIcon, Drama
+  ChefHat, User, Wallet, Gamepad2, Disc3, ImageIcon, Drama, Calculator
 } from 'lucide-react'
 import SearchModal from './SearchModal'
 
@@ -69,6 +69,7 @@ export default function Sidebar() {
     { href: '/habits', label: 'Habits', icon: Flame },
     { href: '/recipes', label: 'Recipes', icon: ChefHat },
     { href: '/expenses', label: 'Expenses', icon: Wallet },
+    { href: 'https://calc-loan.sevengigs.online', label: 'Loan Calculator', icon: Calculator },
     { href: '/games', label: 'Games', icon: Gamepad2 },
     { href: '/music', label: 'Music', icon: Disc3 },
     { href: '/gallery', label: 'Gallery', icon: ImageIcon },

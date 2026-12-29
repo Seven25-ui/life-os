@@ -16,6 +16,8 @@ import {
   ChefHat,
   ChevronLeft,
   ChevronRight,
+  Calculator,
+  ArrowUpRight,
 } from 'lucide-react'
 import Link from 'next/link'
 import TodayPanel from '@/components/TodayPanel'
@@ -158,6 +160,21 @@ export default function Dashboard() {
           </div>
         </div>
       </div>
+
+      {/* Loan Calculator highlight */}
+      <a
+        href="https://calc-loan.sevengigs.online"
+        className="group mb-6 flex items-center gap-4 rounded-2xl border border-teal-400/40 bg-gradient-to-r from-teal-500/25 to-emerald-500/10 p-4 md:p-5 transition hover:border-teal-300/70 focus-visible:outline-2 focus-visible:outline-teal-300"
+      >
+        <span className="shrink-0 rounded-xl bg-teal-400/20 p-3 text-teal-300">
+          <Calculator size={28} />
+        </span>
+        <span className="flex-1 min-w-0">
+          <span className="block text-lg font-semibold text-white">Loan Calculator</span>
+          <span className="block text-sm text-gray-300">Kwentaha ang monthly sa balay, sakyanan o motor</span>
+        </span>
+        <ArrowUpRight size={22} className="shrink-0 text-teal-300 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+      </a>
 
       <TodayPanel onTaskAdded={() => setRefresh(n => n + 1)} />
 
