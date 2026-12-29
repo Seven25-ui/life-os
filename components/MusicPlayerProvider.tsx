@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 
 import { createContext, useContext, useEffect, useRef, useState, ReactNode } from 'react'
 
@@ -69,6 +69,7 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
   const ytPlayerRef = useRef<any>(null)
   const ytContainerRef = useRef<HTMLDivElement | null>(null)
   const ytIntervalRef = useRef<any>(null)
+  const autoNextIntervalRef = useRef<any>(null)
 
   const currentTrack = tracks[currentIndex] || null
   const currentYouTubeId = currentTrack?.source === 'youtube' ? getYouTubeId(currentTrack.audio_url) : null
@@ -84,6 +85,28 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (tracks.length > 0 && !tracks[currentIndex]) setCurrentIndex(0)
   }, [tracks, currentIndex])
+
+  useEffect(() => {
+    if (!started || !isPlaying) return
+    // Fallback: magpadayon bisan sa background tab
+    autoNextIntervalRef.current = setInterval(() => {
+      if (isPlaying && currentTrack && currentYouTubeId && ytPlayerRef.current) {
+        if (typeof ytPlayerRef.current.getCurrentTime === 'function') {
+          const current = ytPlayerRef.current.getCurrentTime()
+          if (typeof ytPlayerRef.current.getDuration === 'function') {
+            const dur = ytPlayerRef.current.getDuration()
+            if (dur > 0 && current >= dur - 0.5) {
+              if (isRepeat) ytPlayerRef.current.playVideo()
+              else nextTrack()
+            }
+          }
+        }
+      }
+    }, 1000)
+    return () => {
+      if (autoNextIntervalRef.current) clearInterval(autoNextIntervalRef.current)
+    }
+  }, [isPlaying, currentYouTubeId, currentTrack, isRepeat])
 
   useEffect(() => {
     try {

@@ -1,387 +1,655 @@
-﻿'use client'
+'use client'
 
-import { useState, useEffect, useCallback, useRef } from 'react'
-import { Brain, CheckCircle2, XCircle, RotateCcw, Trophy, Timer, Zap, Volume2, VolumeX } from 'lucide-react'
+import { useEffect, useRef, useState, useCallback } from 'react'
+import { Gamepad2, RotateCcw, Trophy, Pause, Play, Volume2, VolumeX } from 'lucide-react'
 
-type Difficulty = 'easy' | 'medium' | 'hard'
+const COLS = 10
+const ROWS = 20
+const BLOCK_SIZE = 30
 
-type Question = {
-  question: string
-  options: string[]
-  answer: number
-  category: string
-  difficulty: Difficulty
-}
-
-const QUESTIONS: Question[] = [
-  { question: 'What does HTML stand for?', options: ['Hyper Text Markup Language', 'High Text Machine Language', 'Hyperlinks and Text Markup Language', 'Home Tool Markup Language'], answer: 0, category: 'Tech', difficulty: 'easy' },
-  { question: 'What does CPU stand for?', options: ['Central Process Unit', 'Central Processing Unit', 'Computer Personal Unit', 'Central Program Unit'], answer: 1, category: 'Tech', difficulty: 'easy' },
-  { question: 'What does CSS stand for?', options: ['Cascading Style Sheets', 'Computer Style Sheets', 'Creative Style System', 'Colorful Style Sheets'], answer: 0, category: 'Tech', difficulty: 'easy' },
-  { question: 'What programming language is known for data science?', options: ['C++', 'Python', 'Ruby', 'PHP'], answer: 1, category: 'Tech', difficulty: 'medium' },
-  { question: 'Which company developed the React library?', options: ['Google', 'Facebook', 'Microsoft', 'Amazon'], answer: 1, category: 'Tech', difficulty: 'medium' },
-  { question: 'What does SQL stand for?', options: ['Structured Query Language', 'Simple Query Language', 'Standard Query Language', 'Sequential Query Language'], answer: 0, category: 'Tech', difficulty: 'easy' },
-  { question: 'Which protocol is used for secure web browsing?', options: ['HTTP', 'FTP', 'HTTPS', 'SMTP'], answer: 2, category: 'Tech', difficulty: 'medium' },
-  { question: 'What is the time complexity of binary search?', options: ['O(n)', 'O(log n)', 'O(n^2)', 'O(1)'], answer: 1, category: 'Tech', difficulty: 'hard' },
-  { question: 'What is the largest planet in our solar system?', options: ['Saturn', 'Neptune', 'Jupiter', 'Mars'], answer: 2, category: 'Science', difficulty: 'easy' },
-  { question: 'What is the chemical symbol for gold?', options: ['Au', 'Ag', 'Gd', 'Go'], answer: 0, category: 'Science', difficulty: 'easy' },
-  { question: 'Which planet is known as the Red Planet?', options: ['Venus', 'Mars', 'Jupiter', 'Saturn'], answer: 1, category: 'Science', difficulty: 'easy' },
-  { question: 'What is the powerhouse of the cell?', options: ['Nucleus', 'Ribosome', 'Mitochondria', 'Golgi'], answer: 2, category: 'Science', difficulty: 'medium' },
-  { question: 'Who is the first person to walk on the moon?', options: ['Buzz Aldrin', 'Neil Armstrong', 'Yuri Gagarin', 'Michael Collins'], answer: 1, category: 'History', difficulty: 'easy' },
-  { question: 'What year did the Philippines gain independence?', options: ['1946', '1945', '1898', '1935'], answer: 0, category: 'History', difficulty: 'medium' },
-  { question: 'Who wrote the novel "Noli Me Tangere"?', options: ['Jose Rizal', 'Andres Bonifacio', 'Emilio Aguinaldo', 'Apolinario Mabini'], answer: 0, category: 'History', difficulty: 'easy' },
-  { question: 'What is the capital of the Philippines?', options: ['Cebu', 'Davao', 'Manila', 'Baguio'], answer: 2, category: 'Geography', difficulty: 'easy' },
-  { question: 'What is the largest ocean on Earth?', options: ['Atlantic Ocean', 'Indian Ocean', 'Arctic Ocean', 'Pacific Ocean'], answer: 3, category: 'Geography', difficulty: 'easy' },
-  { question: 'What is the capital of Japan?', options: ['Osaka', 'Tokyo', 'Kyoto', 'Nagoya'], answer: 1, category: 'Geography', difficulty: 'easy' },
+const SHAPES = [
+  [[1, 1, 1, 1]],
+  [[1, 1], [1, 1]],
+  [[0, 1, 0], [1, 1, 1]],
+  [[0, 1, 1], [1, 1, 0]],
+  [[1, 1, 0], [0, 1, 1]],
+  [[1, 0, 0], [1, 1, 1]],
+  [[0, 0, 1], [1, 1, 1]],
 ]
 
-const CATEGORIES = ['All', 'Tech', 'Science', 'History', 'Geography']
-const DIFFICULTIES: Difficulty[] = ['easy', 'medium', 'hard']
+const COLORS = ['#06b6d4', '#eab308', '#a855f7', '#22c55e', '#ef4444', '#3b82f6', '#f97316']
 
-const shuffle = <T,>(arr: T[]): T[] => [...arr].sort(() => Math.random() - 0.5)
+type Piece = {
+  shape: number[][]
+  color: string
+  x: number
+  y: number
+  type: number
+}
 
-const playSound = (type: 'correct' | 'wrong' | 'complete' | 'tick') => {
-  if (typeof window === 'undefined') return
-  try {
-    const ctx = new (window.AudioContext || (window as any).webkitAudioContext)()
-    const osc = ctx.createOscillator()
-    const gain = ctx.createGain()
-    osc.connect(gain)
-    gain.connect(ctx.destination)
+type Particle = {
+  x: number
+  y: number
+  vx: number
+  vy: number
+  life: number
+  color: string
+  size: number
+}
 
-    if (type === 'correct') {
-      osc.frequency.setValueAtTime(523.25, ctx.currentTime)
-      osc.frequency.setValueAtTime(659.25, ctx.currentTime + 0.1)
-      osc.frequency.setValueAtTime(783.99, ctx.currentTime + 0.2)
-      gain.gain.setValueAtTime(0.15, ctx.currentTime)
-      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.4)
-      osc.start(ctx.currentTime)
-      osc.stop(ctx.currentTime + 0.4)
-    } else if (type === 'wrong') {
-      osc.type = 'sawtooth'
-      osc.frequency.setValueAtTime(220, ctx.currentTime)
-      osc.frequency.exponentialRampToValueAtTime(110, ctx.currentTime + 0.3)
-      gain.gain.setValueAtTime(0.15, ctx.currentTime)
-      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.3)
-      osc.start(ctx.currentTime)
-      osc.stop(ctx.currentTime + 0.3)
-    } else if (type === 'complete') {
-      osc.frequency.setValueAtTime(523.25, ctx.currentTime)
-      osc.frequency.setValueAtTime(659.25, ctx.currentTime + 0.15)
-      osc.frequency.setValueAtTime(783.99, ctx.currentTime + 0.3)
-      osc.frequency.setValueAtTime(1046.5, ctx.currentTime + 0.45)
-      gain.gain.setValueAtTime(0.15, ctx.currentTime)
-      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.8)
-      osc.start(ctx.currentTime)
-      osc.stop(ctx.currentTime + 0.8)
-    } else if (type === 'tick') {
-      osc.frequency.setValueAtTime(880, ctx.currentTime)
-      gain.gain.setValueAtTime(0.08, ctx.currentTime)
-      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.1)
-      osc.start(ctx.currentTime)
-      osc.stop(ctx.currentTime + 0.1)
-    }
-  } catch (e) {
-    console.error('Audio error:', e)
+const createBoard = () => Array.from({ length: ROWS }, () => Array(COLS).fill(0))
+const rotate = (shape: number[][]) => shape[0].map((_, i) => shape.map((row) => row[i]).reverse())
+const randomPiece = (): Piece => {
+  const type = Math.floor(Math.random() * SHAPES.length)
+  return {
+    shape: SHAPES[type],
+    color: COLORS[type],
+    x: Math.floor((COLS - SHAPES[type][0].length) / 2),
+    y: 0,
+    type,
   }
 }
 
-export default function QuizGamePage() {
-  const [selectedCategory, setSelectedCategory] = useState<string>('All')
-  const [selectedDifficulty, setSelectedDifficulty] = useState<Difficulty>('easy')
-  const [questions, setQuestions] = useState<Question[]>([])
-  const [currentIndex, setCurrentIndex] = useState(0)
-  const [selectedAnswer, setSelectedAnswer] = useState<number | null>(null)
+export default function TetrisPage() {
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const [board, setBoard] = useState<number[][]>(createBoard())
+  const [currentPiece, setCurrentPiece] = useState<Piece | null>(null)
+  const [nextPiece, setNextPiece] = useState<Piece | null>(null)
   const [score, setScore] = useState(0)
-  const [streak, setStreak] = useState(0)
-  const [bestStreak, setBestStreak] = useState(0)
-  const [showResult, setShowResult] = useState(false)
-  const [finished, setFinished] = useState(false)
+  const [level, setLevel] = useState(1)
+  const [lines, setLines] = useState(0)
+  const [gameOver, setGameOver] = useState(false)
+  const [paused, setPaused] = useState(false)
   const [started, setStarted] = useState(false)
-  const [timeLeft, setTimeLeft] = useState(15)
-  const [highScore, setHighScore] = useState(0)
+  const [shake, setShake] = useState(false)
+  const [flash, setFlash] = useState(false)
+  const [musicOn, setMusicOn] = useState(true)
   const [soundOn, setSoundOn] = useState(true)
-  const tickPlayed = useRef(false)
 
-  useEffect(() => {
-    const saved = localStorage.getItem('quiz_high_score')
-    if (saved) setHighScore(parseInt(saved))
-  }, [])
+  const gameLoopRef = useRef<NodeJS.Timeout | null>(null)
+  const audioCtxRef = useRef<AudioContext | null>(null)
+  const musicIntervalRef = useRef<NodeJS.Timeout | null>(null)
+  const musicStepRef = useRef(0)
+  const particlesRef = useRef<Particle[]>([])
 
-  useEffect(() => {
-    if (!started || finished) return
-    if (timeLeft <= 0) {
-      handleAnswer(-1)
-      return
+  const getCtx = () => {
+    if (!audioCtxRef.current) {
+      audioCtxRef.current = new (window.AudioContext || (window as any).webkitAudioContext)()
     }
-    if (timeLeft <= 5 && !tickPlayed.current) {
-      if (soundOn) playSound('tick')
-      tickPlayed.current = true
-    }
-    const timer = setTimeout(() => setTimeLeft((t) => t - 1), 1000)
-    return () => clearTimeout(timer)
-  }, [timeLeft, started, finished])
-
-  const startQuiz = () => {
-    let filtered = QUESTIONS
-    if (selectedCategory !== 'All') filtered = filtered.filter((q) => q.category === selectedCategory)
-    filtered = filtered.filter((q) => q.difficulty === selectedDifficulty)
-    if (filtered.length === 0) filtered = QUESTIONS.filter((q) => q.category === selectedCategory || selectedCategory === 'All')
-    const shuffledQuestions = shuffle(filtered).slice(0, 10)
-    setQuestions(shuffledQuestions)
-    setCurrentIndex(0)
-    setSelectedAnswer(null)
-    setScore(0)
-    setStreak(0)
-    setBestStreak(0)
-    setShowResult(false)
-    setFinished(false)
-    setStarted(true)
-    setTimeLeft(15)
-    tickPlayed.current = false
+    return audioCtxRef.current
   }
 
-  const handleAnswer = useCallback(
-    (index: number) => {
-      if (selectedAnswer !== null) return
-      const currentQuestion = questions[currentIndex]
-      if (!currentQuestion) return
+  const playTone = (freq: number, duration: number, type: OscillatorType = 'sine', volume = 0.1, slideTo?: number) => {
+    if (!soundOn) return
+    try {
+      const ctx = getCtx()
+      const osc = ctx.createOscillator()
+      const gain = ctx.createGain()
+      osc.type = type
+      osc.frequency.setValueAtTime(freq, ctx.currentTime)
+      if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, ctx.currentTime + duration)
+      gain.gain.setValueAtTime(volume, ctx.currentTime)
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration)
+      osc.connect(gain)
+      gain.connect(ctx.destination)
+      osc.start(ctx.currentTime)
+      osc.stop(ctx.currentTime + duration)
+    } catch {}
+  }
 
-      setSelectedAnswer(index)
-      const correct = index === currentQuestion.answer
-      if (soundOn) playSound(correct ? 'correct' : 'wrong')
+  const playNoise = (duration: number, volume = 0.1) => {
+    if (!soundOn) return
+    try {
+      const ctx = getCtx()
+      const bufferSize = ctx.sampleRate * duration
+      const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate)
+      const data = buffer.getChannelData(0)
+      for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1
+      const noise = ctx.createBufferSource()
+      noise.buffer = buffer
+      const gain = ctx.createGain()
+      gain.gain.setValueAtTime(volume, ctx.currentTime)
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration)
+      noise.connect(gain)
+      gain.connect(ctx.destination)
+      noise.start(ctx.currentTime)
+    } catch {}
+  }
 
-      if (correct) {
-        const points = Math.max(5, timeLeft) + (streak >= 3 ? 5 : 0)
-        setScore((s) => s + points)
-        setStreak((st) => {
-          const newStreak = st + 1
-          setBestStreak((b) => Math.max(b, newStreak))
-          return newStreak
-        })
-      } else {
-        setStreak(0)
+  const playSound = (type: 'drop' | 'rotate' | 'line' | 'combo' | 'levelup' | 'gameover' | 'harddrop') => {
+    if (!soundOn) return
+    if (type === 'drop') playTone(180, 0.08, 'triangle', 0.15, 80)
+    if (type === 'rotate') playTone(600, 0.04, 'square', 0.06)
+    if (type === 'harddrop') {
+      playTone(300, 0.1, 'triangle', 0.2, 60)
+      playNoise(0.1, 0.15)
+    }
+    if (type === 'line') {
+      playTone(523, 0.08, 'square', 0.15)
+      setTimeout(() => playTone(659, 0.08, 'square', 0.15), 60)
+      setTimeout(() => playTone(784, 0.12, 'square', 0.15), 120)
+      playNoise(0.15, 0.2)
+    }
+    if (type === 'combo') {
+      playTone(880, 0.1, 'sawtooth', 0.15)
+      setTimeout(() => playTone(1046, 0.1, 'sawtooth', 0.15), 50)
+      setTimeout(() => playTone(1318, 0.2, 'sawtooth', 0.15), 100)
+      playNoise(0.3, 0.25)
+    }
+    if (type === 'levelup') {
+      [523, 659, 784, 1046, 1318].forEach((f, i) => setTimeout(() => playTone(f, 0.15, 'square', 0.15), i * 90))
+      setTimeout(() => playNoise(0.4, 0.15), 500)
+    }
+    if (type === 'gameover') {
+      playTone(400, 0.3, 'sawtooth', 0.2, 100)
+      setTimeout(() => playTone(300, 0.3, 'sawtooth', 0.2, 80), 300)
+      setTimeout(() => playTone(200, 0.6, 'sawtooth', 0.2, 50), 600)
+    }
+  }
+
+  // EXTREME background music (techno/arcade vibe)
+  const startBgMusic = () => {
+    if (!musicOn) return
+    // Fast arpeggio + bass
+    const bass = [65.41, 65.41, 98.0, 98.0, 65.41, 65.41, 110.0, 98.0]
+    const lead = [523.25, 659.25, 783.99, 659.25, 523.25, 783.99, 880.0, 783.99, 659.25, 523.25, 659.25, 783.99, 880.0, 1046.5, 880.0, 783.99]
+    musicIntervalRef.current = setInterval(() => {
+      if (musicOn && started && !gameOver && !paused) {
+        const step = musicStepRef.current
+        // Bass on every step
+        playTone(bass[step % bass.length], 0.15, 'sawtooth', 0.08)
+        // Lead on every step (fast arpeggio)
+        playTone(lead[step % lead.length], 0.12, 'square', 0.05)
+        // Kick drum on every 2nd step
+        if (step % 2 === 0) playNoise(0.05, 0.12)
+        // Hi-hat on every 4th step
+        if (step % 4 === 2) playNoise(0.03, 0.08)
+        musicStepRef.current++
       }
+    }, 140)
+  }
 
-      setShowResult(true)
+  const stopBgMusic = () => {
+    if (musicIntervalRef.current) {
+      clearInterval(musicIntervalRef.current)
+      musicIntervalRef.current = null
+    }
+  }
 
-      setTimeout(() => {
-        if (currentIndex + 1 < questions.length) {
-          setCurrentIndex((i) => i + 1)
-          setSelectedAnswer(null)
-          setShowResult(false)
-          setTimeLeft(15)
-          tickPlayed.current = false
-        } else {
-          setFinished(true)
-          if (soundOn) playSound('complete')
-          const finalScore = correct ? score + Math.max(5, timeLeft) + (streak >= 3 ? 5 : 0) : score
-          if (finalScore > highScore) {
-            setHighScore(finalScore)
-            localStorage.setItem('quiz_high_score', finalScore.toString())
+  useEffect(() => {
+    if (started && !gameOver && !paused && musicOn) startBgMusic()
+    else stopBgMusic()
+    return () => stopBgMusic()
+  }, [started, gameOver, paused, musicOn])
+
+  // Spawn particles
+  const spawnParticles = (rows: number[]) => {
+    rows.forEach((row) => {
+      for (let x = 0; x < COLS; x++) {
+        const color = COLORS[board[row]?.[x] ? board[row][x] - 1 : Math.floor(Math.random() * COLORS.length)]
+        for (let i = 0; i < 4; i++) {
+          particlesRef.current.push({
+            x: x * BLOCK_SIZE + BLOCK_SIZE / 2,
+            y: row * BLOCK_SIZE + BLOCK_SIZE / 2,
+            vx: (Math.random() - 0.5) * 8,
+            vy: (Math.random() - 0.5) * 8,
+            life: 1,
+            color,
+            size: Math.random() * 4 + 2,
+          })
+        }
+      }
+    })
+  }
+
+  const draw = useCallback(() => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return
+
+    ctx.fillStyle = '#0a0a12'
+    ctx.fillRect(0, 0, COLS * BLOCK_SIZE, ROWS * BLOCK_SIZE)
+
+    // Grid
+    ctx.strokeStyle = 'rgba(255,255,255,0.03)'
+    ctx.lineWidth = 1
+    for (let i = 0; i <= COLS; i++) {
+      ctx.beginPath()
+      ctx.moveTo(i * BLOCK_SIZE, 0)
+      ctx.lineTo(i * BLOCK_SIZE, ROWS * BLOCK_SIZE)
+      ctx.stroke()
+    }
+    for (let i = 0; i <= ROWS; i++) {
+      ctx.beginPath()
+      ctx.moveTo(0, i * BLOCK_SIZE)
+      ctx.lineTo(COLS * BLOCK_SIZE, i * BLOCK_SIZE)
+      ctx.stroke()
+    }
+
+    // Board blocks
+    for (let y = 0; y < ROWS; y++) {
+      for (let x = 0; x < COLS; x++) {
+        if (board[y][x] !== 0) {
+          ctx.fillStyle = COLORS[board[y][x] - 1]
+          ctx.fillRect(x * BLOCK_SIZE + 1, y * BLOCK_SIZE + 1, BLOCK_SIZE - 2, BLOCK_SIZE - 2)
+          ctx.shadowColor = COLORS[board[y][x] - 1]
+          ctx.shadowBlur = 5
+          ctx.fillRect(x * BLOCK_SIZE + 1, y * BLOCK_SIZE + 1, BLOCK_SIZE - 2, BLOCK_SIZE - 2)
+          ctx.shadowBlur = 0
+        }
+      }
+    }
+
+    // Current piece
+    if (currentPiece) {
+      for (let y = 0; y < currentPiece.shape.length; y++) {
+        for (let x = 0; x < currentPiece.shape[y].length; x++) {
+          if (currentPiece.shape[y][x]) {
+            ctx.fillStyle = currentPiece.color
+            ctx.fillRect(
+              (currentPiece.x + x) * BLOCK_SIZE + 1,
+              (currentPiece.y + y) * BLOCK_SIZE + 1,
+              BLOCK_SIZE - 2,
+              BLOCK_SIZE - 2
+            )
+            ctx.shadowColor = currentPiece.color
+            ctx.shadowBlur = 12
+            ctx.fillRect(
+              (currentPiece.x + x) * BLOCK_SIZE + 1,
+              (currentPiece.y + y) * BLOCK_SIZE + 1,
+              BLOCK_SIZE - 2,
+              BLOCK_SIZE - 2
+            )
+            ctx.shadowBlur = 0
           }
         }
-      }, 1600)
-    },
-    [selectedAnswer, questions, currentIndex, timeLeft, streak, score, highScore, soundOn]
-  )
+      }
+    }
 
-  const resetQuiz = () => {
-    setStarted(false)
-    setFinished(false)
+    // Particles
+    particlesRef.current = particlesRef.current.filter((p) => p.life > 0)
+    particlesRef.current.forEach((p) => {
+      p.x += p.vx
+      p.y += p.vy
+      p.vy += 0.3
+      p.life -= 0.03
+      ctx.fillStyle = p.color
+      ctx.globalAlpha = p.life
+      ctx.beginPath()
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2)
+      ctx.fill()
+    })
+    ctx.globalAlpha = 1
+  }, [board, currentPiece])
+
+  useEffect(() => {
+    let animId: number
+    const loop = () => {
+      draw()
+      animId = requestAnimationFrame(loop)
+    }
+    animId = requestAnimationFrame(loop)
+    return () => cancelAnimationFrame(animId)
+  }, [draw])
+
+  const checkCollision = (piece: Piece, board: number[][]): boolean => {
+    for (let y = 0; y < piece.shape.length; y++) {
+      for (let x = 0; x < piece.shape[y].length; x++) {
+        if (piece.shape[y][x]) {
+          const boardX = piece.x + x
+          const boardY = piece.y + y
+          if (boardX < 0 || boardX >= COLS || boardY >= ROWS) return true
+          if (boardY >= 0 && board[boardY][boardX]) return true
+        }
+      }
+    }
+    return false
   }
 
-  if (!started) {
-    return (
-      <div className="max-w-3xl mx-auto">
-        <div className="flex items-center gap-3 mb-8">
-          <Brain className="text-purple-400" size={32} />
-          <div>
-            <h1 className="text-3xl font-bold bg-gradient-to-r from-purple-400 to-pink-500 bg-clip-text text-transparent">
-              Quiz Game
-            </h1>
-            <p className="text-gray-500 text-sm">Choose category and difficulty to start</p>
-          </div>
-        </div>
-
-        <div className="bg-[#1a1a25] border border-gray-800 rounded-3xl p-8 space-y-6">
-          <div>
-            <p className="text-sm text-gray-400 mb-3">Category</p>
-            <div className="flex gap-2 flex-wrap">
-              {CATEGORIES.map((cat) => (
-                <button
-                  key={cat}
-                  onClick={() => setSelectedCategory(cat)}
-                  className={`px-4 py-2 rounded-xl text-sm font-medium transition ${
-                    selectedCategory === cat
-                      ? 'bg-gradient-to-r from-purple-500 to-pink-500 text-white'
-                      : 'bg-[#0f0f17] border border-gray-800 text-gray-400 hover:border-purple-500/40'
-                  }`}
-                >
-                  {cat}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <p className="text-sm text-gray-400 mb-3">Difficulty</p>
-            <div className="flex gap-2 flex-wrap">
-              {DIFFICULTIES.map((diff) => (
-                <button
-                  key={diff}
-                  onClick={() => setSelectedDifficulty(diff)}
-                  className={`px-4 py-2 rounded-xl text-sm font-medium capitalize transition ${
-                    selectedDifficulty === diff
-                      ? diff === 'easy'
-                        ? 'bg-green-500 text-white'
-                        : diff === 'medium'
-                        ? 'bg-yellow-500 text-black'
-                        : 'bg-red-500 text-white'
-                      : 'bg-[#0f0f17] border border-gray-800 text-gray-400 hover:border-gray-600'
-                  }`}
-                >
-                  {diff}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-sm text-gray-400">
-              <Trophy size={16} className="text-yellow-400" />
-              High Score: <span className="text-yellow-400 font-semibold">{highScore}</span>
-            </div>
-            <button
-              onClick={() => setSoundOn(!soundOn)}
-              className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0f0f17] border border-gray-800 text-gray-400 hover:border-purple-500/40 text-sm transition"
-            >
-              {soundOn ? <Volume2 size={16} /> : <VolumeX size={16} />}
-              {soundOn ? 'Sound ON' : 'Sound OFF'}
-            </button>
-          </div>
-
-          <button
-            onClick={startQuiz}
-            className="w-full bg-gradient-to-r from-purple-500 to-pink-600 text-white py-3 rounded-xl font-semibold hover:opacity-90 transition"
-          >
-            Start Quiz
-          </button>
-        </div>
-      </div>
-    )
+  const mergePiece = (board: number[][], piece: Piece): number[][] => {
+    const newBoard = board.map((row) => [...row])
+    for (let y = 0; y < piece.shape.length; y++) {
+      for (let x = 0; x < piece.shape[y].length; x++) {
+        if (piece.shape[y][x]) {
+          const boardY = piece.y + y
+          if (boardY >= 0) newBoard[boardY][piece.x + x] = piece.type + 1
+        }
+      }
+    }
+    return newBoard
   }
 
-  if (finished) {
-    const percentage = questions.length > 0 ? Math.round((score / (questions.length * 15)) * 100) : 0
-    return (
-      <div className="max-w-2xl mx-auto">
-        <div className="bg-[#1a1a25] border border-gray-800 rounded-3xl p-8 text-center">
-          <Trophy className="mx-auto text-yellow-400 mb-4" size={64} />
-          <h1 className="text-3xl font-bold bg-gradient-to-r from-purple-400 to-pink-500 bg-clip-text text-transparent mb-2">
-            Quiz Complete!
-          </h1>
-          <p className="text-gray-400 mb-6">Performance: {percentage}%</p>
-          <div className="grid grid-cols-3 gap-4 mb-8">
-            <div className="bg-[#0f0f17] border border-gray-800 rounded-xl p-4">
-              <p className="text-xs text-gray-500">Score</p>
-              <p className="text-2xl font-bold text-blue-400">{score}</p>
-            </div>
-            <div className="bg-[#0f0f17] border border-gray-800 rounded-xl p-4">
-              <p className="text-xs text-gray-500">Best Streak</p>
-              <p className="text-2xl font-bold text-orange-400">{bestStreak}</p>
-            </div>
-            <div className="bg-[#0f0f17] border border-gray-800 rounded-xl p-4">
-              <p className="text-xs text-gray-500">High Score</p>
-              <p className="text-2xl font-bold text-yellow-400">{highScore}</p>
-            </div>
-          </div>
-          <button
-            onClick={resetQuiz}
-            className="bg-gradient-to-r from-purple-500 to-pink-600 px-8 py-3 rounded-xl text-white font-semibold hover:opacity-90 transition inline-flex items-center gap-2"
-          >
-            <RotateCcw size={20} /> Play Again
-          </button>
-        </div>
-      </div>
-    )
+  const moveDown = useCallback(() => {
+    if (!currentPiece || gameOver || paused) return
+    const movedPiece = { ...currentPiece, y: currentPiece.y + 1 }
+    if (!checkCollision(movedPiece, board)) {
+      setCurrentPiece(movedPiece)
+    } else {
+      const mergedBoard = mergePiece(board, currentPiece)
+      const fullRows = mergedBoard.map((row, i) => (row.every((cell) => cell !== 0) ? i : -1)).filter((i) => i !== -1)
+
+      if (fullRows.length > 0) {
+        spawnParticles(fullRows)
+        setShake(true)
+        setFlash(true)
+
+        if (fullRows.length >= 3) playSound('combo')
+        else playSound('line')
+
+        setTimeout(() => {
+          const newBoard = mergedBoard.filter((_, i) => !fullRows.includes(i))
+          const cleared = fullRows.length
+          while (newBoard.length < ROWS) newBoard.unshift(Array(COLS).fill(0))
+          setBoard(newBoard)
+          setShake(false)
+          setFlash(false)
+          setLines((l) => l + cleared)
+          const points = [0, 100, 300, 500, 800][cleared] * level
+          setScore((s) => s + points)
+        }, 250)
+      } else {
+        setBoard(mergedBoard)
+        playSound('drop')
+      }
+
+      const newPiece = nextPiece || randomPiece()
+      const newNext = randomPiece()
+      if (checkCollision(newPiece, mergedBoard)) {
+        setGameOver(true)
+        playSound('gameover')
+        stopBgMusic()
+      } else {
+        setCurrentPiece(newPiece)
+        setNextPiece(newNext)
+      }
+    }
+  }, [currentPiece, board, gameOver, paused, level, nextPiece])
+
+  useEffect(() => {
+    if (!started || gameOver || paused) return
+    const speed = Math.max(80, 800 - (level - 1) * 80)
+    gameLoopRef.current = setInterval(() => moveDown(), speed)
+    return () => {
+      if (gameLoopRef.current) clearInterval(gameLoopRef.current)
+    }
+  }, [started, gameOver, paused, level, moveDown])
+
+  useEffect(() => {
+    const handleKey = (e: KeyboardEvent) => {
+      if (!started || gameOver || paused || !currentPiece) return
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault()
+        const moved = { ...currentPiece, x: currentPiece.x - 1 }
+        if (!checkCollision(moved, board)) setCurrentPiece(moved)
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault()
+        const moved = { ...currentPiece, x: currentPiece.x + 1 }
+        if (!checkCollision(moved, board)) setCurrentPiece(moved)
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault()
+        moveDown()
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault()
+        const rotated = { ...currentPiece, shape: rotate(currentPiece.shape) }
+        if (!checkCollision(rotated, board)) {
+          setCurrentPiece(rotated)
+          playSound('rotate')
+        }
+      } else if (e.key === ' ') {
+        e.preventDefault()
+        let moved = { ...currentPiece }
+        while (!checkCollision({ ...moved, y: moved.y + 1 }, board)) {
+          moved = { ...moved, y: moved.y + 1 }
+        }
+        setCurrentPiece(moved)
+        playSound('harddrop')
+      }
+    }
+    window.addEventListener('keydown', handleKey)
+    return () => window.removeEventListener('keydown', handleKey)
+  }, [started, gameOver, paused, currentPiece, board, moveDown])
+
+    const touchMoveLeft = () => {
+    if (!currentPiece || gameOver || paused) return
+    const moved = { ...currentPiece, x: currentPiece.x - 1 }
+    if (!checkCollision(moved, board)) setCurrentPiece(moved)
   }
 
-  const currentQuestion = questions[currentIndex]
-  if (!currentQuestion) return null
+  const touchMoveRight = () => {
+    if (!currentPiece || gameOver || paused) return
+    const moved = { ...currentPiece, x: currentPiece.x + 1 }
+    if (!checkCollision(moved, board)) setCurrentPiece(moved)
+  }
+
+  const touchMoveDown = () => {
+    if (!currentPiece || gameOver || paused) return
+    moveDown()
+  }
+
+  const touchRotate = () => {
+    if (!currentPiece || gameOver || paused) return
+    const rotated = { ...currentPiece, shape: rotate(currentPiece.shape) }
+    if (!checkCollision(rotated, board)) {
+      setCurrentPiece(rotated)
+      playSound('rotate')
+    }
+  }
+
+  const touchHardDrop = () => {
+    if (!currentPiece || gameOver || paused) return
+    let moved = { ...currentPiece }
+    while (!checkCollision({ ...moved, y: moved.y + 1 }, board)) {
+      moved = { ...moved, y: moved.y + 1 }
+    }
+    setCurrentPiece(moved)
+    playSound('harddrop')
+  }
+
+  const startGame = () => {
+    setBoard(createBoard())
+    setCurrentPiece(randomPiece())
+    setNextPiece(randomPiece())
+    setScore(0)
+    setLines(0)
+    setLevel(1)
+    setGameOver(false)
+    setPaused(false)
+    setStarted(true)
+    particlesRef.current = []
+    musicStepRef.current = 0
+  }
+
+  useEffect(() => {
+    const newLevel = Math.floor(lines / 10) + 1
+    if (newLevel !== level) {
+      setLevel(newLevel)
+      playSound('levelup')
+    }
+  }, [lines, level])
 
   return (
-    <div className="max-w-2xl mx-auto">
-      <div className="flex items-center justify-between mb-6 gap-3">
-        <div className="bg-[#1a1a25] border border-gray-800 rounded-xl px-4 py-2 flex items-center gap-2">
-          <span className="text-xs text-gray-500">Q</span>
-          <span className="text-sm font-bold text-white">{currentIndex + 1} / {questions.length}</span>
-        </div>
-        <div className={`px-4 py-2 rounded-xl flex items-center gap-2 font-semibold transition ${
-          timeLeft <= 5 ? 'bg-red-500/20 text-red-400 border border-red-500/40' : 'bg-[#1a1a25] border border-gray-800 text-gray-300'
-        }`}>
-          <Timer size={16} /> {timeLeft}s
-        </div>
-        <div className="bg-[#1a1a25] border border-gray-800 rounded-xl px-4 py-2">
-          <p className="text-xs text-gray-500">Score</p>
-          <p className="text-lg font-bold text-blue-400">{score}</p>
-        </div>
-        <button
-          onClick={() => setSoundOn(!soundOn)}
-          className="p-2 rounded-xl bg-[#1a1a25] border border-gray-800 text-gray-400 hover:text-white transition"
+    <div className="max-w-5xl mx-auto relative">
+      {/* 2D Mountain Background */}
+      <div className="fixed inset-0 pointer-events-none z-0">
+        <svg
+          className="absolute bottom-0 left-0 w-full h-[60vh]"
+          viewBox="0 0 1440 600"
+          preserveAspectRatio="none"
+          xmlns="http://www.w3.org/2000/svg"
         >
-          {soundOn ? <Volume2 size={18} /> : <VolumeX size={18} />}
-        </button>
+          <defs>
+            <linearGradient id="mount1" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor="#1e1b4b" />
+              <stop offset="100%" stopColor="#0f0f17" />
+            </linearGradient>
+            <linearGradient id="mount2" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor="#312e81" />
+              <stop offset="100%" stopColor="#0f0f17" />
+            </linearGradient>
+            <linearGradient id="mount3" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor="#4c1d95" />
+              <stop offset="100%" stopColor="#0f0f17" />
+            </linearGradient>
+          </defs>
+          <path d="M0,600 L0,400 Q120,350 240,380 Q360,410 480,370 Q600,330 720,360 Q840,390 960,350 Q1080,310 1200,340 Q1320,370 1440,350 L1440,600 Z" fill="url(#mount1)" opacity="0.7" />
+          <path d="M0,600 L0,450 Q150,380 300,420 Q450,460 600,400 Q750,340 900,390 Q1050,440 1200,380 Q1350,320 1440,370 L1440,600 Z" fill="url(#mount2)" opacity="0.6" />
+          <path d="M0,600 L0,500 Q200,440 400,480 Q600,520 800,460 Q1000,400 1200,450 Q1350,490 1440,470 L1440,600 Z" fill="url(#mount3)" opacity="0.5" />
+        </svg>
+        <div className="absolute top-0 left-0 w-full h-1/2 overflow-hidden">
+          {Array.from({ length: 30 }).map((_, i) => (
+            <div
+              key={i}
+              className="absolute w-0.5 h-0.5 bg-white rounded-full animate-pulse"
+              style={{
+                left: `${Math.random() * 100}%`,
+                top: `${Math.random() * 100}%`,
+                opacity: Math.random() * 0.7 + 0.2,
+                animationDelay: `${Math.random() * 3}s`,
+              }}
+            />
+          ))}
+        </div>
       </div>
 
-      <div className="bg-[#1a1a25] border border-gray-800 rounded-3xl p-6 md:p-8">
-        <div className="flex items-center justify-between mb-4">
-          <span className="text-xs font-semibold text-purple-400 bg-purple-500/10 border border-purple-500/20 px-3 py-1 rounded-full">
-            {currentQuestion.category}
-          </span>
-          <div className="flex items-center gap-2 text-sm text-orange-400">
-            <Zap size={14} /> Streak: {streak}
+      <div className="relative z-10">
+        <div className="flex items-center gap-3 mb-6">
+          <div className="p-3 rounded-2xl bg-gradient-to-br from-purple-500/20 to-pink-500/20 border border-purple-500/30 backdrop-blur">
+            <Gamepad2 className="text-purple-400" size={28} />
+          </div>
+          <div>
+            <h1 className="text-3xl font-bold bg-gradient-to-r from-purple-400 via-pink-400 to-purple-400 bg-clip-text text-transparent">
+              Tetris
+            </h1>
+            <p className="text-gray-400 text-sm">Arrow keys to move, Up to rotate, Space for hard drop</p>
           </div>
         </div>
 
-        <h2 className="text-xl md:text-2xl font-semibold text-white mb-6">
-          {currentQuestion.question}
-        </h2>
+        <div className="flex flex-col md:flex-row gap-6 justify-center items-start">
+          <div className={`relative rounded-3xl p-[1px] bg-gradient-to-br from-purple-500/40 via-pink-500/30 to-blue-500/40 ${shake ? 'animate-[shake_0.3s_ease-in-out]' : ''}`}>
+            <div className="bg-[#0a0a12] rounded-3xl p-4">
+              <canvas
+                ref={canvasRef}
+                width={COLS * BLOCK_SIZE}
+                height={ROWS * BLOCK_SIZE}
+                className="rounded-xl block"
+              />
 
-        <div className="space-y-3">
-          {currentQuestion.options.map((option, index) => {
-            const isSelected = selectedAnswer === index
-            const isCorrect = index === currentQuestion.answer
-            const showCorrect = showResult && isCorrect
-            const showWrong = showResult && isSelected && !isCorrect
+              {flash && <div className="absolute inset-0 bg-white/30 rounded-3xl pointer-events-none animate-pulse" />}
 
-            return (
+              {!started && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/80 rounded-3xl backdrop-blur-sm">
+                  <Trophy className="text-purple-400 mb-4" size={56} />
+                  <p className="text-white font-bold text-2xl mb-4">Tetris</p>
+                  <button onClick={startGame} className="bg-gradient-to-r from-purple-500 to-pink-600 px-8 py-3 rounded-xl text-white font-semibold hover:opacity-90 transition">
+                    Start Game
+                  </button>
+                </div>
+              )}
+
+              {gameOver && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/85 rounded-3xl backdrop-blur-sm">
+                  <p className="text-red-400 font-bold text-3xl mb-2">Game Over</p>
+                  <p className="text-white text-lg mb-6">Score: {score}</p>
+                  <button onClick={startGame} className="bg-gradient-to-r from-purple-500 to-pink-600 px-8 py-3 rounded-xl text-white font-semibold hover:opacity-90 transition">
+                    Play Again
+                  </button>
+                </div>
+              )}
+
+              {paused && !gameOver && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/75 rounded-3xl backdrop-blur-sm">
+                  <p className="text-white font-bold text-3xl mb-6">Paused</p>
+                  <button onClick={() => setPaused(false)} className="bg-gradient-to-r from-purple-500 to-pink-600 px-8 py-3 rounded-xl text-white font-semibold hover:opacity-90 transition">
+                    Resume
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-4 w-full md:w-56">
+            <div className="bg-[#1a1a25]/60 backdrop-blur-xl border border-white/5 rounded-2xl p-4 shadow-lg">
+              <p className="text-xs text-gray-400 mb-1">Score</p>
+              <p className="text-3xl font-bold text-white">{score}</p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="bg-[#1a1a25]/60 backdrop-blur-xl border border-purple-500/20 rounded-2xl p-4 shadow-lg">
+                <p className="text-xs text-gray-400 mb-1">Level</p>
+                <p className="text-2xl font-bold text-purple-400">{level}</p>
+              </div>
+              <div className="bg-[#1a1a25]/60 backdrop-blur-xl border border-blue-500/20 rounded-2xl p-4 shadow-lg">
+                <p className="text-xs text-gray-400 mb-1">Lines</p>
+                <p className="text-2xl font-bold text-blue-400">{lines}</p>
+              </div>
+            </div>
+
+            {nextPiece && (
+              <div className="bg-[#1a1a25]/60 backdrop-blur-xl border border-white/5 rounded-2xl p-4 shadow-lg">
+                <p className="text-xs text-gray-400 mb-3">Next Piece</p>
+                <div className="flex flex-col items-center justify-center h-20">
+                  {nextPiece.shape.map((row, i) => (
+                    <div key={i} className="flex">
+                      {row.map((cell, j) => (
+                        <div
+                          key={j}
+                          className="w-6 h-6"
+                          style={{
+                            backgroundColor: cell ? nextPiece.color : 'transparent',
+                            border: cell ? '1px solid rgba(255,255,255,0.15)' : 'none',
+                            boxShadow: cell ? `0 0 8px ${nextPiece.color}` : 'none',
+                          }}
+                        />
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="flex gap-2">
               <button
-                key={index}
-                onClick={() => handleAnswer(index)}
-                disabled={selectedAnswer !== null}
-                className={`w-full text-left p-4 rounded-2xl border transition-all flex items-center justify-between ${
-                  showCorrect
-                    ? 'border-green-500 bg-green-500/10 text-green-300'
-                    : showWrong
-                    ? 'border-red-500 bg-red-500/10 text-red-300'
-                    : 'border-gray-800 bg-[#0f0f17] text-gray-300 hover:border-purple-500/40 hover:bg-gray-800/30'
-                }`}
+                onClick={() => setMusicOn(!musicOn)}
+                className={`flex-1 flex items-center justify-center gap-1 backdrop-blur-xl border rounded-xl px-2 py-2 text-xs transition ${musicOn ? 'bg-purple-500/20 border-purple-500/40 text-purple-300' : 'bg-[#1a1a25]/60 border-gray-800 text-gray-500'}`}
               >
-                <span className="font-medium">{option}</span>
-                {showCorrect && <CheckCircle2 size={20} className="text-green-400" />}
-                {showWrong && <XCircle size={20} className="text-red-400" />}
+                {musicOn ? <Volume2 size={14} /> : <VolumeX size={14} />} Music
               </button>
-            )
-          })}
+              <button
+                onClick={() => setSoundOn(!soundOn)}
+                className={`flex-1 flex items-center justify-center gap-1 backdrop-blur-xl border rounded-xl px-2 py-2 text-xs transition ${soundOn ? 'bg-purple-500/20 border-purple-500/40 text-purple-300' : 'bg-[#1a1a25]/60 border-gray-800 text-gray-500'}`}
+              >
+                {soundOn ? <Volume2 size={14} /> : <VolumeX size={14} />} SFX
+              </button>
+            </div>
+
+            <button
+              onClick={() => setPaused(!paused)}
+              disabled={!started || gameOver}
+              className="flex items-center justify-center gap-2 bg-[#1a1a25]/60 backdrop-blur-xl border border-white/5 px-4 py-3 rounded-xl text-sm text-gray-300 hover:border-purple-500/40 transition disabled:opacity-40"
+            >
+              {paused ? <Play size={16} /> : <Pause size={16} />}
+              {paused ? 'Resume' : 'Pause'}
+            </button>
+
+            <button
+              onClick={startGame}
+              className="flex items-center justify-center gap-2 bg-gradient-to-r from-purple-500 to-pink-600 px-4 py-3 rounded-xl text-sm text-white font-semibold hover:opacity-90 transition shadow-lg shadow-purple-500/20"
+            >
+              <RotateCcw size={16} />
+              {started ? 'Restart' : 'Start'}
+            </button>
+          </div>
         </div>
       </div>
 
-      <div className="mt-4 h-2 bg-gray-800 rounded-full overflow-hidden">
-        <div
-          className="h-full bg-gradient-to-r from-purple-500 to-pink-500 transition-all duration-300"
-          style={{ width: `${((currentIndex + 1) / questions.length) * 100}%` }}
-        />
-      </div>
+      <style jsx>{`
+        @keyframes shake {
+          0%, 100% { transform: translateX(0); }
+          25% { transform: translateX(-4px); }
+          75% { transform: translateX(4px); }
+        }
+      `}</style>
     </div>
   )
 }
