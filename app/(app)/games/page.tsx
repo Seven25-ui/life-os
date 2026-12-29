@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { Gamepad2, RotateCcw, Trophy, Pause, Play, Volume2, VolumeX } from 'lucide-react'
@@ -37,6 +37,13 @@ type Particle = {
   size: number
 }
 
+type Star = {
+  left: number
+  top: number
+  opacity: number
+  delay: number
+}
+
 const createBoard = () => Array.from({ length: ROWS }, () => Array(COLS).fill(0))
 const rotate = (shape: number[][]) => shape[0].map((_, i) => shape.map((row) => row[i]).reverse())
 const randomPiece = (): Piece => {
@@ -64,14 +71,25 @@ export default function TetrisPage() {
   const [shake, setShake] = useState(false)
   const [flash, setFlash] = useState(false)
   const [musicOn, setMusicOn] = useState(true)
-  const [starPositions, setStarPositions] = useState<{left: number, top: number, opacity: number, delay: number}[]>([])
   const [soundOn, setSoundOn] = useState(true)
+  const [starPositions, setStarPositions] = useState<Star[]>([])
 
   const gameLoopRef = useRef<NodeJS.Timeout | null>(null)
   const audioCtxRef = useRef<AudioContext | null>(null)
   const musicIntervalRef = useRef<NodeJS.Timeout | null>(null)
   const musicStepRef = useRef(0)
   const particlesRef = useRef<Particle[]>([])
+
+  // Generate stars client-side (no Math.random in JSX)
+  useEffect(() => {
+    const stars = Array.from({ length: 30 }).map(() => ({
+      left: Math.random() * 100,
+      top: Math.random() * 100,
+      opacity: Math.random() * 0.7 + 0.2,
+      delay: Math.random() * 3,
+    }))
+    setStarPositions(stars)
+  }, [])
 
   const getCtx = () => {
     if (!audioCtxRef.current) {
@@ -148,22 +166,17 @@ export default function TetrisPage() {
     }
   }
 
-  // EXTREME background music (techno/arcade vibe)
+  // EXTREME background music
   const startBgMusic = () => {
     if (!musicOn) return
-    // Fast arpeggio + bass
     const bass = [65.41, 65.41, 98.0, 98.0, 65.41, 65.41, 110.0, 98.0]
     const lead = [523.25, 659.25, 783.99, 659.25, 523.25, 783.99, 880.0, 783.99, 659.25, 523.25, 659.25, 783.99, 880.0, 1046.5, 880.0, 783.99]
     musicIntervalRef.current = setInterval(() => {
       if (musicOn && started && !gameOver && !paused) {
         const step = musicStepRef.current
-        // Bass on every step
         playTone(bass[step % bass.length], 0.15, 'sawtooth', 0.08)
-        // Lead on every step (fast arpeggio)
         playTone(lead[step % lead.length], 0.12, 'square', 0.05)
-        // Kick drum on every 2nd step
         if (step % 2 === 0) playNoise(0.05, 0.12)
-        // Hi-hat on every 4th step
         if (step % 4 === 2) playNoise(0.03, 0.08)
         musicStepRef.current++
       }
@@ -183,7 +196,6 @@ export default function TetrisPage() {
     return () => stopBgMusic()
   }, [started, gameOver, paused, musicOn])
 
-  // Spawn particles
   const spawnParticles = (rows: number[]) => {
     rows.forEach((row) => {
       for (let x = 0; x < COLS; x++) {
@@ -212,7 +224,6 @@ export default function TetrisPage() {
     ctx.fillStyle = '#0a0a12'
     ctx.fillRect(0, 0, COLS * BLOCK_SIZE, ROWS * BLOCK_SIZE)
 
-    // Grid
     ctx.strokeStyle = 'rgba(255,255,255,0.03)'
     ctx.lineWidth = 1
     for (let i = 0; i <= COLS; i++) {
@@ -228,7 +239,6 @@ export default function TetrisPage() {
       ctx.stroke()
     }
 
-    // Board blocks
     for (let y = 0; y < ROWS; y++) {
       for (let x = 0; x < COLS; x++) {
         if (board[y][x] !== 0) {
@@ -242,7 +252,6 @@ export default function TetrisPage() {
       }
     }
 
-    // Current piece
     if (currentPiece) {
       for (let y = 0; y < currentPiece.shape.length; y++) {
         for (let x = 0; x < currentPiece.shape[y].length; x++) {
@@ -268,7 +277,6 @@ export default function TetrisPage() {
       }
     }
 
-    // Particles
     particlesRef.current = particlesRef.current.filter((p) => p.life > 0)
     particlesRef.current.forEach((p) => {
       p.x += p.vx
@@ -411,7 +419,8 @@ export default function TetrisPage() {
     return () => window.removeEventListener('keydown', handleKey)
   }, [started, gameOver, paused, currentPiece, board, moveDown])
 
-    const touchMoveLeft = () => {
+  // Touch handlers
+  const touchMoveLeft = () => {
     if (!currentPiece || gameOver || paused) return
     const moved = { ...currentPiece, x: currentPiece.x - 1 }
     if (!checkCollision(moved, board)) setCurrentPiece(moved)
@@ -498,15 +507,15 @@ export default function TetrisPage() {
           <path d="M0,600 L0,500 Q200,440 400,480 Q600,520 800,460 Q1000,400 1200,450 Q1350,490 1440,470 L1440,600 Z" fill="url(#mount3)" opacity="0.5" />
         </svg>
         <div className="absolute top-0 left-0 w-full h-1/2 overflow-hidden">
-          {Array.from({ length: 30 }).map((_, i) => (
+          {starPositions.map((star, i) => (
             <div
               key={i}
               className="absolute w-0.5 h-0.5 bg-white rounded-full animate-pulse"
               style={{
-                left: `${Math.random() * 100}%`,
-                top: `${Math.random() * 100}%`,
-                opacity: Math.random() * 0.7 + 0.2,
-                animationDelay: `${Math.random() * 3}s`,
+                left: `${star.left}%`,
+                top: `${star.top}%`,
+                opacity: star.opacity,
+                animationDelay: `${star.delay}s`,
               }}
             />
           ))}
@@ -641,6 +650,42 @@ export default function TetrisPage() {
               {started ? 'Restart' : 'Start'}
             </button>
           </div>
+        </div>
+
+        {/* Touch Controls (Mobile) */}
+        <div className="flex flex-col items-center gap-3 mt-6 md:hidden">
+          <button
+            onClick={touchRotate}
+            className="w-16 h-16 rounded-2xl bg-gradient-to-br from-purple-500/20 to-pink-500/20 border border-purple-500/40 text-purple-300 font-bold text-xl active:scale-95 transition"
+          >
+            ↑
+          </button>
+          <div className="flex gap-3">
+            <button
+              onClick={touchMoveLeft}
+              className="w-16 h-16 rounded-2xl bg-gradient-to-br from-blue-500/20 to-cyan-500/20 border border-blue-500/40 text-blue-300 font-bold text-xl active:scale-95 transition"
+            >
+              ←
+            </button>
+            <button
+              onClick={touchMoveDown}
+              className="w-16 h-16 rounded-2xl bg-gradient-to-br from-yellow-500/20 to-orange-500/20 border border-yellow-500/40 text-yellow-300 font-bold text-xl active:scale-95 transition"
+            >
+              ↓
+            </button>
+            <button
+              onClick={touchMoveRight}
+              className="w-16 h-16 rounded-2xl bg-gradient-to-br from-blue-500/20 to-cyan-500/20 border border-blue-500/40 text-blue-300 font-bold text-xl active:scale-95 transition"
+            >
+              →
+            </button>
+          </div>
+          <button
+            onClick={touchHardDrop}
+            className="w-52 h-12 rounded-2xl bg-gradient-to-r from-purple-500/30 to-pink-500/30 border border-purple-500/40 text-white font-semibold text-sm active:scale-95 transition"
+          >
+            HARD DROP
+          </button>
         </div>
       </div>
 
