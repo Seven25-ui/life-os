@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react'
 import {
   LayoutDashboard, FileText, CheckSquare, Bookmark, LogOut,
   Search, Menu, X, Calendar, Target, BookOpen, Flame,
-  ChefHat, User, Wallet, Gamepad2, Disc3, ImageIcon, Drama, Calculator
+  ChefHat, User, Wallet, Gamepad2, Disc3, ImageIcon, Drama, Calculator, MessageCircle
 } from 'lucide-react'
 import SearchModal from './SearchModal'
 
@@ -60,6 +60,7 @@ export default function Sidebar() {
   const navItems = [
     { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { href: 'https://joke-forge.vercel.app', label: 'JokeForge', icon: Drama },
+    { href: '/messages', label: 'Messages', icon: MessageCircle },
     { href: '/notes', label: 'Notes', icon: FileText },
     { href: '/tasks', label: 'Tasks', icon: CheckSquare },
     { href: '/bookmarks', label: 'Bookmarks', icon: Bookmark },
