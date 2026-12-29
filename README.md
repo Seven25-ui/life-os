@@ -28,20 +28,21 @@ Modern, full-stack personal productivity dashboard built with Next.js 16, Supaba
 - **Notes** - Create, edit, delete, tag, filter, sort
 - **Tasks** - Priorities, due dates, filters, complete toggle, edit
 - **Bookmarks** - Save links with tags, filter, sort
-- **Calendar** - Full month grid, color-coded tasks, selected day details
+- **Calendar** - Full month grid, color-coded tasks, selected day details, today highlight
 - **Goals** - Progress bars 0-100%
 - **Journal** - Daily entries with mood tracking
 - **Habits** - Daily streaks
 - **Recipes** - Title, ingredients, instructions, tags
 - **Expenses** - Amount, category, date, notes, summary stats, spending by category
-- **Music Player** - YouTube links and direct MP3 URLs, playlists, shuffle, repeat, favorites, mini widget
+- **Music Player** - YouTube links and direct MP3 URLs, playlists, shuffle, repeat, favorites, mini floating widget
 - **Games** - Quiz game with sound effects, difficulty, categories, streak, high score
-- **Daily Reads** - 60 stories across 6 categories with Load More and modal view
+- **Daily Reads** - 60 stories across 6 categories with Load More and full modal view
 - **Profile** - Display name, bio, avatar upload via Supabase Storage
-- **Global Search** - Ctrl + K search across notes, tasks, bookmarks, recipes
+- **Global Search** - Ctrl + K search across notes, tasks, bookmarks, recipes, expenses, music
 - **Toast Notifications** - Sonner feedback on actions
 - **Mobile Responsive** - Hamburger sidebar on small screens
 - **Clean Dark Theme** - Gradient accents, blurred glow background
+- **PWA** - Installable on mobile devices
 
 ## Tech Stack
 
@@ -141,6 +142,7 @@ All tables use Row Level Security (RLS) with policies restricting access to the 
         SearchModal.tsx
         StoriesWidget.tsx
         MiniMusicWidget.tsx
+        MusicPlayerProvider.tsx
         Footer.tsx
       lib/
         supabase.ts
