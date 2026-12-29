@@ -87,7 +87,7 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
   }, [tracks, currentIndex])
 
   useEffect(() => {
-    if (!started || !isPlaying) return
+    if (!isPlaying) return
     // Fallback: magpadayon bisan sa background tab
     autoNextIntervalRef.current = setInterval(() => {
       if (isPlaying && currentTrack && currentYouTubeId && ytPlayerRef.current) {
