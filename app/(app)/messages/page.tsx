@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { ArrowLeft, Ban, ImagePlus, MessageCircle, MoreHorizontal, Palette, Send, X } from 'lucide-react'
 
-type Message = { id: string; sender_id: string; recipient_id: string; content: string; created_at: string; read_at?: string | null; image_path?: string | null }
+type Message = { id: string; sender_id: string; recipient_id: string; content: string; created_at: string; read_at?: string | null; image_path?: string | null; edited_at?: string | null }
 type Person = { id: string; display_name: string | null; avatar_url: string | null }
 
 type Reaction = { message_id: string; user_id: string; emoji: string }
@@ -84,6 +84,7 @@ export default function MessagesPage() {
   const [picking, setPicking] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [menu, setMenu] = useState('')
+  const [editing, setEditing] = useState('')
   const [reactions, setReactions] = useState<Reaction[]>([])
   const [blocked, setBlocked] = useState<string[]>([])
   const [online, setOnline] = useState<string[]>([])
@@ -133,6 +134,10 @@ export default function MessagesPage() {
         (payload) => setMessages((old) => merge(old, [payload.new as Message])))
       .on('postgres_changes',
         { event: 'UPDATE', schema: 'public', table: 'messages', filter: `sender_id=eq.${me}` },
+        (payload) => setMessages((old) => merge(old, [payload.new as Message])))
+      // edits to messages sent to me
+      .on('postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'messages', filter: `recipient_id=eq.${me}` },
         (payload) => setMessages((old) => merge(old, [payload.new as Message])))
       // delete events cannot be filtered; they only carry the id
       .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'messages' },
@@ -266,11 +271,23 @@ export default function MessagesPage() {
 
   const unsend = async (m: Message) => {
     setMenu('')
-    if (!window.confirm('I-unsend ni nga message? Mawala sa inyong duha.')) return
+    if (!window.confirm('I-delete ni nga message? Mawala sa inyong duha.')) return
     const { data, error } = await supabase.from('messages').delete().eq('id', m.id).select()
-    if (error || !data.length) { toast.error('Wala na-unsend'); return }
+    if (error || !data.length) { toast.error('Wala na-delete'); return }
     setMessages((old) => old.filter((x) => x.id !== m.id))
+    if (editing === m.id) cancelEdit()
     if (m.image_path) await supabase.storage.from('chat-images').remove([m.image_path])
+  }
+
+  const startEdit = (m: Message) => {
+    setMenu('')
+    setEditing(m.id)
+    setText(m.content)
+  }
+
+  const cancelEdit = () => {
+    setEditing('')
+    setText('')
   }
 
   const react = async (messageId: string, emoji: string) => {
@@ -333,6 +350,7 @@ export default function MessagesPage() {
   const open = (person: Person) => {
     setPicking(false)
     setMenu('')
+    setEditing('')
     remember([person])
     setActive(person.id)
     setSearch('')
@@ -344,11 +362,13 @@ export default function MessagesPage() {
     const content = text.trim()
     if (!content || !active || sending) return
     setSending(true)
-    const { data, error } = await supabase
-      .from('messages').insert({ recipient_id: active, content }).select().single()
+    const { data, error } = editing
+      ? await supabase.rpc('edit_message', { message_id: editing, new_content: content })
+      : await supabase.from('messages').insert({ recipient_id: active, content }).select().single()
     setSending(false)
     if (error) { toast.error('Wala na-send, sulayi usab'); return }
     setMessages((old) => merge(old, [data as Message]))
+    setEditing('')
     setText('')
   }
 
@@ -452,7 +472,8 @@ export default function MessagesPage() {
                             {!isBlocked && EMOJIS.map((emoji) => (
                               <button key={emoji} type="button" onClick={() => react(m.id, emoji)} className="h-8 w-8 rounded-full text-lg hover:bg-white/10">{emoji}</button>
                             ))}
-                            {mine && <button type="button" onClick={() => unsend(m)} className="px-2 text-xs font-semibold text-red-400">Unsend</button>}
+                            {mine && !isBlocked && m.content && <button type="button" onClick={() => startEdit(m)} className="px-2 text-xs font-semibold text-blue-400">Edit</button>}
+                            {mine && <button type="button" onClick={() => unsend(m)} className="px-2 text-xs font-semibold text-red-400">Delete</button>}
                           </div>
                         )}
                         <div className={`flex max-w-full items-center gap-1 ${mine ? 'flex-row-reverse' : ''}`}>
@@ -475,9 +496,11 @@ export default function MessagesPage() {
                         {last && (
                           <p className="mt-1 px-1 text-[11px] text-gray-400">
                             {new Date(m.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+                            {m.edited_at ? ', gi-edit' : ''}
                             {m.id === lastMine?.id && m.read_at ? ', Seen' : ''}
                           </p>
                         )}
+                        {!last && m.edited_at && <p className="text-[11px] text-gray-400">gi-edit</p>}
                         {!last && m.id === lastMine?.id && m.read_at && <p className="text-[11px] text-gray-400">Seen</p>}
                       </div>
                     </div>
@@ -492,6 +515,13 @@ export default function MessagesPage() {
                 <button type="button" onClick={toggleBlock} className="font-semibold text-blue-400">Unblock</button>
               </div>
             ) : (
+            <>
+            {editing && (
+              <div className="flex items-center justify-between gap-3 px-4 py-2 border-t border-white/10 bg-blue-500/10 text-xs text-blue-200">
+                Gi-edit ang message
+                <button type="button" onClick={cancelEdit} aria-label="Kanselahon ang edit" className="p-1"><X size={16} /></button>
+              </div>
+            )}
             <form onSubmit={send} className="flex gap-2 p-3 border-t border-white/10 bg-white/5 backdrop-blur-xl">
               <label className={`self-end flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-white/5 text-gray-300 hover:bg-white/10 ${uploading ? 'animate-pulse pointer-events-none' : ''}`}>
                 <ImagePlus size={20} />
@@ -508,6 +538,7 @@ export default function MessagesPage() {
                 className="field-sizing-content max-h-32 resize-none flex-1 min-w-0 rounded-3xl bg-white/5 border border-white/10 px-4 py-2.5 text-base md:text-sm text-white outline-none focus:border-blue-500/60" />
               <button type="submit" disabled={sending || !text.trim()} aria-label="Send" style={{ background: theme.bubble }} className="self-end flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white transition active:scale-95 disabled:opacity-40"><Send size={18} /></button>
             </form>
+            </>
             )}
           </>
         )}
