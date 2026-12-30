@@ -2,11 +2,12 @@
 
 import Backdrop from '@/components/Backdrop'
 import { createClient } from '@/lib/supabase'
+import { enablePush, pushSupported } from '@/lib/push'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { ArrowLeft, Ban, ImagePlus, MessageCircle, MoreHorizontal, Palette, Send, X } from 'lucide-react'
+import { ArrowLeft, Ban, Bell, ImagePlus, MessageCircle, MoreHorizontal, Palette, Send, X } from 'lucide-react'
 
 type Message = { id: string; sender_id: string; recipient_id: string; content: string; created_at: string; read_at?: string | null; image_path?: string | null; edited_at?: string | null }
 type Person = { id: string; display_name: string | null; avatar_url: string | null }
@@ -84,6 +85,7 @@ export default function MessagesPage() {
   const [picking, setPicking] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [menu, setMenu] = useState('')
+  const [askPush, setAskPush] = useState(false)
   const [editing, setEditing] = useState('')
   const [reactions, setReactions] = useState<Reaction[]>([])
   const [blocked, setBlocked] = useState<string[]>([])
@@ -192,6 +194,34 @@ export default function MessagesPage() {
       supabase.removeChannel(channel)
     }
   }, [me, active, supabase])
+
+  // Notifications: refresh the saved subscription if already allowed, otherwise offer a button
+  useEffect(() => {
+    if (!me || !pushSupported()) return
+    if (Notification.permission === 'granted') enablePush(supabase).catch(() => setAskPush(true))
+    else setAskPush(Notification.permission === 'default')
+  }, [me, supabase])
+
+  const turnOnPush = async () => {
+    try {
+      await enablePush(supabase)
+      setAskPush(false)
+      toast.success('Na-on na ang notification')
+    } catch (error) {
+      toast.error((error as Error).message)
+    }
+  }
+
+  // Ask the server to notify the receiver; the message is already sent either way
+  const notify = async (messageId: string) => {
+    const { data: { session } } = await supabase.auth.getSession()
+    if (!session) return
+    fetch('/api/push', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+      body: JSON.stringify({ messageId }),
+    }).catch(() => {})
+  }
 
   // Fetch names for everyone I have a chat with
   const partnerOf = (m: Message) => (m.sender_id === me ? m.recipient_id : m.sender_id)
@@ -336,6 +366,7 @@ export default function MessagesPage() {
     setUploading(false)
     if (!res || res.error) { toast.error('Wala na-send ang picture'); return }
     setMessages((old) => merge(old, [res.data as Message]))
+    notify(res.data.id)
   }
 
   const theme = THEMES.find((t) => t.id === themes[active]) || THEMES[0]
@@ -368,6 +399,7 @@ export default function MessagesPage() {
     setSending(false)
     if (error) { toast.error('Wala na-send, sulayi usab'); return }
     setMessages((old) => merge(old, [data as Message]))
+    if (!editing) notify((data as Message).id)
     setEditing('')
     setText('')
   }
@@ -403,6 +435,9 @@ export default function MessagesPage() {
             className="w-full rounded-full bg-white/5 border border-white/10 px-4 py-2.5 text-base md:text-sm text-white outline-none focus:border-blue-500/60" />
         </div>
         <div className="flex-1 overflow-y-auto p-2">
+          {askPush && (
+            <button type="button" onClick={turnOnPush} className="mb-2 flex w-full items-center justify-center gap-2 rounded-2xl border border-blue-500/30 bg-blue-500/15 p-3 text-sm text-blue-200"><Bell size={16} /> I-on ang notification</button>
+          )}
           {search.trim()
             ? results.map((p) => row(p))
             : chats.map(([id, m]) => row(people[id] || { id, display_name: null, avatar_url: null }, m.content || '📷 Picture'))}

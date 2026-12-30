@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase'
+import { disablePush } from '@/lib/push'
 import { useEffect, useState } from 'react'
 import {
   LayoutDashboard, FileText, CheckSquare, Bookmark, LogOut,
@@ -80,6 +81,7 @@ export default function Sidebar() {
   }, [pathname])
 
   const handleLogout = async () => {
+    await disablePush(supabase).catch(() => {})
     await supabase.auth.signOut()
     router.push('/')
   }
