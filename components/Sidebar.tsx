@@ -53,6 +53,7 @@ export default function Sidebar() {
       }
       channel = client.channel(`unread-${user.id}-${Date.now()}`)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'messages', filter: `recipient_id=eq.${user.id}` }, count)
+        .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'messages' }, count)
         .subscribe((status) => { if (status === 'SUBSCRIBED') count() })
       count()
     }

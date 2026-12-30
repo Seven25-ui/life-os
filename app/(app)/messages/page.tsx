@@ -6,10 +6,15 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { ArrowLeft, ImagePlus, MessageCircle, Palette, Send, X } from 'lucide-react'
+import { ArrowLeft, Ban, ImagePlus, MessageCircle, MoreHorizontal, Palette, Send, X } from 'lucide-react'
 
 type Message = { id: string; sender_id: string; recipient_id: string; content: string; created_at: string; read_at?: string | null; image_path?: string | null }
 type Person = { id: string; display_name: string | null; avatar_url: string | null }
+
+type Reaction = { message_id: string; user_id: string; emoji: string }
+
+const EMOJIS = ['👍', '❤️', '😂', '😮', '😢']
+const PAGE = 50
 
 const nameOf = (p?: Person) => p?.display_name || 'Walay ngalan'
 
@@ -78,6 +83,16 @@ export default function MessagesPage() {
   const [themes, setThemes] = useState<Record<string, string>>({})
   const [picking, setPicking] = useState(false)
   const [uploading, setUploading] = useState(false)
+  const [menu, setMenu] = useState('')
+  const [reactions, setReactions] = useState<Reaction[]>([])
+  const [blocked, setBlocked] = useState<string[]>([])
+  const [online, setOnline] = useState<string[]>([])
+  const [typing, setTyping] = useState(false)
+  const [noOlder, setNoOlder] = useState<Record<string, boolean>>({})
+  const [loadingOlder, setLoadingOlder] = useState(false)
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const typingChannel = useRef<ReturnType<typeof supabase.channel> | null>(null)
+  const lastTypingSent = useRef(0)
 
   useEffect(() => {
     try { setThemes(JSON.parse(localStorage.getItem('chat-themes') || '{}')) } catch {}
@@ -119,9 +134,59 @@ export default function MessagesPage() {
       .on('postgres_changes',
         { event: 'UPDATE', schema: 'public', table: 'messages', filter: `sender_id=eq.${me}` },
         (payload) => setMessages((old) => merge(old, [payload.new as Message])))
+      // delete events cannot be filtered; they only carry the id
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'messages' },
+        (payload) => setMessages((old) => old.filter((m) => m.id !== payload.old.id)))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'message_reactions' },
+        (payload) => {
+          const r = (payload.eventType === 'DELETE' ? payload.old : payload.new) as Reaction
+          setReactions((old) => {
+            const rest = old.filter((x) => x.message_id !== r.message_id || x.user_id !== r.user_id)
+            return payload.eventType === 'DELETE' ? rest : [...rest, r]
+          })
+        })
       .subscribe((status) => { if (status === 'SUBSCRIBED') load() })
     return () => { supabase.removeChannel(channel) }
   }, [me, supabase, load])
+
+  useEffect(() => {
+    if (!me) return
+    supabase.from('blocks').select('blocked_id')
+      .then(({ data }) => { if (data) setBlocked(data.map((b) => b.blocked_id)) })
+  }, [me, supabase])
+
+  // Who has Messages open right now
+  useEffect(() => {
+    if (!me) return
+    const channel = supabase.channel('online', { config: { presence: { key: me } } })
+    channel
+      .on('presence', { event: 'sync' }, () => setOnline(Object.keys(channel.presenceState())))
+      .subscribe((status) => { if (status === 'SUBSCRIBED') channel.track({}) })
+    return () => { supabase.removeChannel(channel) }
+  }, [me, supabase])
+
+  // "nag-type..." is shared only between the two people in the open chat
+  useEffect(() => {
+    if (!me || !active) return
+    let timer: ReturnType<typeof setTimeout>
+    const channel = supabase.channel(`typing-${[me, active].sort().join('-')}`)
+    channel
+      .on('broadcast', { event: 'typing' }, ({ payload }) => {
+        if (payload.from !== active) return
+        clearTimeout(timer)
+        setTyping(true)
+        timer = setTimeout(() => setTyping(false), 3000)
+      })
+      .subscribe()
+    typingChannel.current = channel
+    lastTypingSent.current = 0
+    return () => {
+      clearTimeout(timer)
+      setTyping(false)
+      typingChannel.current = null
+      supabase.removeChannel(channel)
+    }
+  }, [me, active, supabase])
 
   // Fetch names for everyone I have a chat with
   const partnerOf = (m: Message) => (m.sender_id === me ? m.recipient_id : m.sender_id)
@@ -150,6 +215,15 @@ export default function MessagesPage() {
 
   const thread = messages.filter((m) => partnerOf(m) === active)
 
+  const threadIds = thread.map((m) => m.id).join(',')
+  useEffect(() => {
+    if (!threadIds) return
+    const ids = threadIds.split(',').slice(-200)
+    supabase.from('message_reactions').select('*').in('message_id', ids).then(({ data }) => {
+      if (data) setReactions((old) => [...old.filter((r) => !ids.includes(r.message_id)), ...data])
+    })
+  }, [threadIds, supabase])
+
   const unreadFrom = (id: string) => messages.filter((m) => m.sender_id === id && m.recipient_id === me && m.read_at === null).length
   const activeUnread = active ? unreadFrom(active) : 0
   const lastMine = [...thread].reverse().find((m) => m.sender_id === me)
@@ -168,9 +242,68 @@ export default function MessagesPage() {
     return () => document.removeEventListener('visibilitychange', markRead)
   }, [active, activeUnread, me, supabase])
 
+  const lastId = thread[thread.length - 1]?.id
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ block: 'nearest' })
-  }, [active, thread.length])
+  }, [active, lastId])
+
+  const loadOlder = async () => {
+    const partner = active
+    const oldest = thread[0]?.created_at
+    if (!oldest || loadingOlder) return
+    setLoadingOlder(true)
+    const { data, error } = await supabase.from('messages').select('*')
+      .or(`and(sender_id.eq.${me},recipient_id.eq.${partner}),and(sender_id.eq.${partner},recipient_id.eq.${me})`)
+      .lt('created_at', oldest).order('created_at', { ascending: false }).limit(PAGE)
+    setLoadingOlder(false)
+    if (error) { toast.error('Dili ma-load ang daang messages'); return }
+    if (data.length < PAGE) setNoOlder((old) => ({ ...old, [partner]: true }))
+    const box = scrollRef.current
+    const fromBottom = box ? box.scrollHeight - box.scrollTop : 0
+    setMessages((old) => merge(old, data as Message[]))
+    requestAnimationFrame(() => { if (box) box.scrollTop = box.scrollHeight - fromBottom })
+  }
+
+  const unsend = async (m: Message) => {
+    setMenu('')
+    if (!window.confirm('I-unsend ni nga message? Mawala sa inyong duha.')) return
+    const { data, error } = await supabase.from('messages').delete().eq('id', m.id).select()
+    if (error || !data.length) { toast.error('Wala na-unsend'); return }
+    setMessages((old) => old.filter((x) => x.id !== m.id))
+    if (m.image_path) await supabase.storage.from('chat-images').remove([m.image_path])
+  }
+
+  const react = async (messageId: string, emoji: string) => {
+    setMenu('')
+    const same = reactions.some((r) => r.message_id === messageId && r.user_id === me && r.emoji === emoji)
+    const res = same
+      ? await supabase.from('message_reactions').delete().eq('message_id', messageId).eq('user_id', me)
+      : await supabase.from('message_reactions').upsert({ message_id: messageId, user_id: me, emoji })
+    if (res.error) { toast.error('Wala na-react'); return }
+    setReactions((old) => {
+      const rest = old.filter((r) => r.message_id !== messageId || r.user_id !== me)
+      return same ? rest : [...rest, { message_id: messageId, user_id: me, emoji }]
+    })
+  }
+
+  const isBlocked = blocked.includes(active)
+  const toggleBlock = async () => {
+    const id = active
+    if (!isBlocked && !window.confirm('I-block ni nga user? Dili na mo makapadala ug message sa usag usa.')) return
+    const { error } = isBlocked
+      ? await supabase.from('blocks').delete().eq('blocker_id', me).eq('blocked_id', id)
+      : await supabase.from('blocks').insert({ blocked_id: id })
+    if (error) { toast.error('Wala na-save'); return }
+    setBlocked((old) => (isBlocked ? old.filter((x) => x !== id) : [...old, id]))
+  }
+
+  const type = (value: string) => {
+    setText(value)
+    if (value && Date.now() - lastTypingSent.current > 2000) {
+      lastTypingSent.current = Date.now()
+      typingChannel.current?.send({ type: 'broadcast', event: 'typing', payload: { from: me } })
+    }
+  }
 
   const sendImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -199,6 +332,7 @@ export default function MessagesPage() {
 
   const open = (person: Person) => {
     setPicking(false)
+    setMenu('')
     remember([person])
     setActive(person.id)
     setSearch('')
@@ -221,7 +355,10 @@ export default function MessagesPage() {
   const row = (person: Person, preview?: string) => (
     <button key={person.id} onClick={() => open(person)}
       className={`w-full flex items-center gap-3 p-3 mb-1 rounded-2xl text-left border transition ${active === person.id ? 'bg-gradient-to-r from-blue-500/20 to-purple-500/20 border-blue-500/30' : 'border-transparent hover:bg-white/5'}`}>
-      <Avatar person={person} />
+      <span className="relative shrink-0">
+        <Avatar person={person} />
+        {online.includes(person.id) && !blocked.includes(person.id) && <span className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-[#1a1a25] bg-green-500" />}
+      </span>
       <span className="min-w-0">
         <span className="block text-sm font-medium text-white truncate">{nameOf(person)}</span>
         {preview && <span className={`block text-xs truncate ${unreadFrom(person.id) ? 'text-white font-semibold' : 'text-gray-500'}`}>{preview}</span>}
@@ -269,8 +406,14 @@ export default function MessagesPage() {
             <div className="flex items-center gap-3 p-3 border-b border-white/10 bg-white/5 backdrop-blur-xl">
               <button onClick={() => setActive('')} aria-label="Balik" className="md:hidden p-2 text-gray-400"><ArrowLeft size={20} /></button>
               <Avatar person={people[active]} />
-              <p className="text-lg font-semibold text-white truncate">{nameOf(people[active])}</p>
+              <div className="min-w-0">
+                <p className="text-lg font-semibold text-white truncate">{nameOf(people[active])}</p>
+                <p className={`text-xs ${typing || online.includes(active) ? 'text-green-400' : 'text-gray-500'}`}>
+                  {isBlocked ? 'Na-block' : typing ? 'nag-type...' : online.includes(active) ? 'Online' : 'Offline'}
+                </p>
+              </div>
               <button type="button" onClick={() => setPicking(!picking)} aria-label="Ilisi ang theme" aria-expanded={picking} className="ml-auto p-2 text-gray-400 hover:text-white"><Palette size={20} /></button>
+              <button type="button" onClick={toggleBlock} aria-label={isBlocked ? 'Unblock' : 'Block'} title={isBlocked ? 'Unblock' : 'Block'} className={`p-2 ${isBlocked ? 'text-red-400' : 'text-gray-400 hover:text-red-400'}`}><Ban size={20} /></button>
             </div>
             {picking && (
               <div className="flex gap-3 overflow-x-auto p-3 border-b border-white/10">
@@ -282,8 +425,12 @@ export default function MessagesPage() {
                 ))}
               </div>
             )}
-            <div className="flex-1 overflow-y-auto px-3 md:px-6 py-4 flex flex-col" style={{ background: theme.bg }}>
+            <div ref={scrollRef} className="flex-1 overflow-y-auto px-3 md:px-6 py-4 flex flex-col" style={{ background: theme.bg }}
+              onScroll={(e) => { if (e.currentTarget.scrollTop < 40 && thread.length >= PAGE && !noOlder[active]) loadOlder() }}>
               <div className="mt-auto" />
+              {thread.length >= PAGE && !noOlder[active] && (
+                <button type="button" onClick={loadOlder} className="mx-auto mb-2 shrink-0 rounded-full bg-white/10 px-4 py-1.5 text-xs text-gray-200">{loadingOlder ? 'Nag-load...' : 'Mo-load ug daan'}</button>
+              )}
               {thread.length === 0 && <p className="text-center text-sm text-gray-400 pb-4">Ingna ug “Hi” 👋</p>}
               {thread.map((m, i) => {
                 const mine = m.sender_id === me
@@ -300,12 +447,30 @@ export default function MessagesPage() {
                     <div className={`flex items-end gap-2 ${mine ? 'justify-end' : 'justify-start'} ${last ? 'mb-3' : 'mb-0.5'}`}>
                       {!mine && <span className="w-10 shrink-0">{last && <Avatar person={people[active]} />}</span>}
                       <div className={`flex max-w-[75%] flex-col ${mine ? 'items-end' : 'items-start'}`}>
+                        {menu === m.id && (
+                          <div className="mb-1 flex items-center gap-1 rounded-full border border-white/10 bg-[#1a1a25] px-2 py-1 shadow-xl">
+                            {!isBlocked && EMOJIS.map((emoji) => (
+                              <button key={emoji} type="button" onClick={() => react(m.id, emoji)} className="h-8 w-8 rounded-full text-lg hover:bg-white/10">{emoji}</button>
+                            ))}
+                            {mine && <button type="button" onClick={() => unsend(m)} className="px-2 text-xs font-semibold text-red-400">Unsend</button>}
+                          </div>
+                        )}
+                        <div className={`flex max-w-full items-center gap-1 ${mine ? 'flex-row-reverse' : ''}`}>
+                        <div className={`flex min-w-0 flex-col ${mine ? 'items-end' : 'items-start'}`}>
                         {m.image_path && (
                           <ChatImage path={m.image_path} onLoad={() => bottomRef.current?.scrollIntoView({ block: 'nearest' })} />
                         )}
                         {m.content && (
                         <p className={`rounded-3xl px-4 py-2.5 text-[15px] whitespace-pre-wrap break-words shadow-md ${mine ? 'text-white' : 'text-gray-100 border border-white/10 backdrop-blur'} ${last ? (mine ? 'rounded-br-md' : 'rounded-bl-md') : ''}`}
                           style={{ background: mine ? theme.bubble : theme.other }}>{m.content}</p>
+                        )}
+                        </div>
+                        {(mine || !isBlocked) && (
+                          <button type="button" onClick={() => setMenu(menu === m.id ? '' : m.id)} aria-label="Mga aksyon sa message" aria-expanded={menu === m.id} className="shrink-0 p-1 text-gray-500 hover:text-white"><MoreHorizontal size={16} /></button>
+                        )}
+                        </div>
+                        {reactions.some((r) => r.message_id === m.id) && (
+                          <p className="-mt-1 rounded-full border border-white/10 bg-[#1a1a25] px-2 text-sm">{reactions.filter((r) => r.message_id === m.id).map((r) => r.emoji).join('')}</p>
                         )}
                         {last && (
                           <p className="mt-1 px-1 text-[11px] text-gray-400">
@@ -321,12 +486,18 @@ export default function MessagesPage() {
               })}
               <div ref={bottomRef} />
             </div>
+            {isBlocked ? (
+              <div className="flex items-center justify-center gap-3 p-4 border-t border-white/10 bg-white/5 text-sm text-gray-300">
+                Na-block nimo ni nga user.
+                <button type="button" onClick={toggleBlock} className="font-semibold text-blue-400">Unblock</button>
+              </div>
+            ) : (
             <form onSubmit={send} className="flex gap-2 p-3 border-t border-white/10 bg-white/5 backdrop-blur-xl">
               <label className={`self-end flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-white/5 text-gray-300 hover:bg-white/10 ${uploading ? 'animate-pulse pointer-events-none' : ''}`}>
                 <ImagePlus size={20} />
                 <input type="file" accept="image/jpeg,image/png,image/gif,image/webp" onChange={sendImage} disabled={uploading} aria-label="Send picture" className="sr-only" />
               </label>
-              <textarea value={text} onChange={(e) => setText(e.target.value)} maxLength={2000} rows={1} placeholder="Pagsulat ug message..."
+              <textarea value={text} onChange={(e) => type(e.target.value)} maxLength={2000} rows={1} placeholder="Pagsulat ug message..."
                 onKeyDown={(e) => {
                   // Enter sends on computers; phones keep Enter as a new line
                   if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && window.matchMedia('(pointer: fine)').matches) {
@@ -337,6 +508,7 @@ export default function MessagesPage() {
                 className="field-sizing-content max-h-32 resize-none flex-1 min-w-0 rounded-3xl bg-white/5 border border-white/10 px-4 py-2.5 text-base md:text-sm text-white outline-none focus:border-blue-500/60" />
               <button type="submit" disabled={sending || !text.trim()} aria-label="Send" style={{ background: theme.bubble }} className="self-end flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white transition active:scale-95 disabled:opacity-40"><Send size={18} /></button>
             </form>
+            )}
           </>
         )}
       </section>
