@@ -33,11 +33,12 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(data.title || 'Life OS', {
       body: data.body || 'Naa kay bag-ong message',
+      data: { url: data.url || '/messages' },
     })
   )
 })
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
-  event.waitUntil(self.clients.openWindow('/messages'))
+  event.waitUntil(self.clients.openWindow(event.notification.data?.url || '/messages'))
 })
