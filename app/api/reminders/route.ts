@@ -19,7 +19,10 @@ export async function GET(request: Request) {
 
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' })
   const { data: subs, error } = await db.from('push_subscriptions').select('*')
-  if (error) return new Response('Database error', { status: 500 })
+  if (error) {
+    console.error('reminders db', error.message)
+    return new Response('Database error', { status: 500 })
+  }
 
   let sent = 0
   for (const userId of new Set((subs || []).map((s) => s.user_id))) {
@@ -28,8 +31,10 @@ export async function GET(request: Request) {
         .eq('user_id', userId).eq('completed', false).lte('due_date', today),
       db.from('habits').select('last_completed').eq('user_id', userId),
     ])
+    if (tasks.error || habits.error) console.error('reminders query', tasks.error?.message, habits.error?.message)
     const due = tasks.count || 0
     const left = (habits.data || []).filter((h) => h.last_completed !== today).length
+    console.log('reminders user', { due, left })
     if (!due && !left) continue
 
     const parts = []
@@ -52,5 +57,6 @@ export async function GET(request: Request) {
       }
     }
   }
+  console.log('reminders', { today, subs: subs?.length, sent })
   return Response.json({ sent })
 }
