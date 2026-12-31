@@ -21,6 +21,7 @@ import {
 } from 'lucide-react'
 import Link from 'next/link'
 import TodayPanel from '@/components/TodayPanel'
+import SkyBanner, { useSky, LABEL } from '@/components/SkyBanner'
 import StoriesWidget from '@/components/StoriesWidget'
 
 export default function Dashboard() {
@@ -42,6 +43,7 @@ export default function Dashboard() {
   const [currentDate, setCurrentDate] = useState<Date | null>(null)
   const [refresh, setRefresh] = useState(0)
   const router = useRouter()
+  const sky = useSky()
   const supabase = createClient()
 
   useEffect(() => {
@@ -126,8 +128,8 @@ export default function Dashboard() {
   return (
     <div className="max-w-6xl mx-auto">
       {/* Hero */}
-      <div className="relative overflow-hidden mb-6 rounded-3xl border border-white/10 bg-gradient-to-br from-blue-600/30 via-purple-600/25 to-pink-600/20 p-6 md:p-8">
-        <div className="pointer-events-none absolute -top-24 -right-16 h-64 w-64 rounded-full bg-purple-500/30 blur-3xl" />
+      <div className="relative overflow-hidden mb-6 rounded-3xl border border-white/10 p-6 md:p-8">
+        <SkyBanner sky={sky} />
         <div className="relative flex flex-col md:flex-row md:items-center gap-6">
           <div className="h-24 w-24 shrink-0 rounded-full bg-gradient-to-tr from-blue-400 via-purple-500 to-pink-500 p-1">
             {avatarUrl ? (
@@ -141,6 +143,7 @@ export default function Dashboard() {
           <div className="flex-1 min-w-0">
             <p className="text-sm text-purple-200">
               {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
+              {sky.weather && `, ${LABEL[sky.weather]} ${sky.temp}°C`}
             </p>
             <h1 className="text-3xl md:text-4xl font-bold text-white mt-1">
               {new Date().getHours() < 12 ? 'Maayong buntag' : new Date().getHours() < 18 ? 'Maayong hapon' : 'Maayong gabii'}, {displayName || user.email.split('@')[0]}
