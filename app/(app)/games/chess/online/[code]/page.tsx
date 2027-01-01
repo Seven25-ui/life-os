@@ -1,0 +1,217 @@
+﻿'use client'
+
+import { createClient } from '@/lib/supabase'
+import { useRouter, useParams } from 'next/navigation'
+import { useEffect, useState, useRef } from 'react'
+import { Chess } from 'chess.js'
+import { toast } from 'sonner'
+import { Copy, Check, Loader2, ArrowLeft } from 'lucide-react'
+
+const FILES = 'abcdefgh'
+const GLYPH: Record<string, string> = { p: '♟', n: '♞', b: '♝', r: '♜', q: '♛', k: '♚' }
+
+export default function OnlineChessGame() {
+  const params = useParams()
+  const code = params.code as string
+  const router = useRouter()
+  const supabase = createClient()
+
+  const [game, setGame] = useState<any>(null)
+  const [chess] = useState(new Chess())
+  const [fen, setFen] = useState(chess.fen())
+  const [user, setUser] = useState<any>(null)
+  const [myColor, setMyColor] = useState<'white' | 'black' | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [copied, setCopied] = useState(false)
+  const [status, setStatus] = useState('waiting')
+  const [selected, setSelected] = useState<string | null>(null)
+
+  const channelRef = useRef<any>(null)
+
+  useEffect(() => {
+    const init = async () => {
+      const { data: { user } } = await supabase.auth.getUser()
+      if (!user) { router.push('/login'); return }
+      setUser(user)
+
+      const { data, error } = await supabase
+        .from('chess_games')
+        .select('*')
+        .eq('code', code)
+        .single()
+
+      if (error || !data) {
+        toast.error('Game not found')
+        router.push('/games/chess/online')
+        return
+      }
+
+      setGame(data)
+      setFen(data.fen)
+      setStatus(data.status)
+
+      if (data.white_player_id === user.id) setMyColor('white')
+      else if (data.black_player_id === user.id) setMyColor('black')
+      else {
+        toast.error('You are not a player in this game')
+        router.push('/games/chess/online')
+        return
+      }
+
+      chess.load(data.fen)
+      setLoading(false)
+
+      channelRef.current = supabase
+        .channel(`chess-${code}`)
+        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'chess_games', filter: `code=eq.${code}` }, (payload) => {
+          const updated = payload.new as any
+          setFen(updated.fen)
+          setStatus(updated.status)
+          chess.load(updated.fen)
+          if (updated.status === 'finished' && updated.winner) {
+            toast.success(`${updated.winner === 'white' ? 'White' : 'Black'} wins!`)
+          }
+        })
+        .subscribe()
+    }
+    init()
+
+    return () => {
+      if (channelRef.current) supabase.removeChannel(channelRef.current)
+    }
+  }, [code, router, supabase, chess])
+
+  const applyMove = async (from: string, to: string) => {
+    if (status !== 'playing' || !myColor) {
+      toast.error(status === 'waiting' ? 'Waiting for opponent...' : 'Game not active')
+      return false
+    }
+
+    const turn = chess.turn() === 'w' ? 'white' : 'black'
+    if (turn !== myColor) {
+      toast.error('Not your turn')
+      return false
+    }
+
+    try {
+      chess.move({ from, to, promotion: 'q' })
+    } catch {
+      return false
+    }
+
+    const newFen = chess.fen()
+    setFen(newFen)
+    setSelected(null)
+
+    let winner = null
+    let newStatus = 'playing'
+    if (chess.isCheckmate()) {
+      winner = turn
+      newStatus = 'finished'
+    } else if (chess.isDraw() || chess.isStalemate()) {
+      newStatus = 'finished'
+    }
+
+    const { error } = await supabase
+      .from('chess_games')
+      .update({ fen: newFen, status: newStatus, winner, updated_at: new Date().toISOString() })
+      .eq('code', code)
+
+    if (error) toast.error('Failed to sync move')
+    return true
+  }
+
+  const onSquareClick = async (sq: string) => {
+    if (status !== 'playing' || !myColor) return
+    if (chess.turn() !== (myColor === 'white' ? 'w' : 'b')) return
+
+    const piece = chess.get(sq as any)
+    if (selected) {
+      if (selected === sq) { setSelected(null); return }
+      const moved = await applyMove(selected, sq)
+      if (!moved) {
+        if (piece && piece.color === chess.turn()) setSelected(sq)
+        else setSelected(null)
+      }
+    } else {
+      if (piece && piece.color === chess.turn()) setSelected(sq)
+    }
+  }
+
+  const copyCode = () => {
+    navigator.clipboard.writeText(code)
+    setCopied(true)
+    toast.success('Code copied!')
+    setTimeout(() => setCopied(false), 2000)
+  }
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-[60vh]">
+        <Loader2 className="animate-spin text-purple-400" size={32} />
+      </div>
+    )
+  }
+
+  const board = chess.board()
+  const squares = board.flatMap((row, y) =>
+    row.map((p, x) => ({ p, x, y, sq: `${FILES[x]}${8 - y}` }))
+  )
+  const displaySquares = myColor === 'black' ? [...squares].reverse() : squares
+
+  return (
+    <div className="max-w-2xl mx-auto">
+      <button onClick={() => router.push('/games/chess/online')} className="flex items-center gap-2 text-sm text-gray-400 hover:text-white mb-6 transition">
+        <ArrowLeft size={16} /> Back to Lobby
+      </button>
+
+      <div className="bg-[#1a1a25]/60 backdrop-blur-xl border border-white/5 rounded-2xl p-4 mb-4 flex items-center justify-between">
+        <div>
+          <p className="text-xs text-gray-500">Room Code</p>
+          <p className="text-2xl font-mono font-bold text-purple-400 tracking-widest">{code}</p>
+        </div>
+        <button onClick={copyCode} className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-purple-500/20 border border-purple-500/40 text-purple-300 text-sm hover:bg-purple-500/30 transition">
+          {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? 'Copied' : 'Copy Code'}
+        </button>
+      </div>
+
+      {status === 'waiting' && (
+        <div className="bg-yellow-500/10 border border-yellow-500/30 rounded-2xl p-4 mb-4 text-yellow-300 text-sm flex items-center gap-2">
+          <Loader2 className="animate-spin" size={16} /> Waiting for opponent... Share the code!
+        </div>
+      )}
+
+      <div className="bg-[#1a1a25]/60 backdrop-blur-xl border border-white/5 rounded-2xl p-4">
+        <div className="flex items-center justify-between mb-4">
+          <p className="text-sm text-gray-400">
+            You play <span className="font-bold text-white capitalize">{myColor}</span>
+          </p>
+          <p className="text-sm text-gray-400">
+            {status === 'finished' ? 'Game over' : chess.turn() === 'w' ? 'White to move' : 'Black to move'}
+          </p>
+        </div>
+
+        <div className="grid grid-cols-8 w-full max-w-[480px] mx-auto overflow-hidden rounded-xl">
+          {displaySquares.map(({ p, x, y, sq }) => {
+            const isSelected = selected === sq
+            const bg = isSelected ? '#a855f7' : (x + y) % 2 ? '#b58863' : '#f0d9b5'
+            return (
+              <button
+                key={sq}
+                onClick={() => onSquareClick(sq)}
+                className="relative flex items-center justify-center aspect-square text-4xl"
+                style={{ background: bg }}
+              >
+                {p && (
+                  <span style={{ color: p.color === 'w' ? '#fff' : '#111', textShadow: p.color === 'w' ? '0 0 2px #000' : '0 0 1px #fff' }}>
+                    {GLYPH[p.type] + '\uFE0E'}
+                  </span>
+                )}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+    </div>
+  )
+}
