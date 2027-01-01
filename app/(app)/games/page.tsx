@@ -1,763 +1,561 @@
 ﻿'use client'
 
-import { useEffect, useRef, useState, useCallback } from 'react'
-import { Gamepad2, RotateCcw, Trophy, Pause, Play, Volume2, VolumeX } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
+import { Pause, Play, RotateCcw, Volume2, VolumeX, Music } from 'lucide-react'
 
 const COLS = 10
 const ROWS = 20
-const BLOCK_SIZE = 30
+const S = 30
+const LOCK_MS = 450
+const CLEAR_MS = 220
+const BEST_KEY = 'lifeos-tetris-best'
 
 const SHAPES = [
-  [[1, 1, 1, 1]],
+  [[0, 0, 0, 0], [1, 1, 1, 1], [0, 0, 0, 0], [0, 0, 0, 0]],
   [[1, 1], [1, 1]],
-  [[0, 1, 0], [1, 1, 1]],
-  [[0, 1, 1], [1, 1, 0]],
-  [[1, 1, 0], [0, 1, 1]],
-  [[1, 0, 0], [1, 1, 1]],
-  [[0, 0, 1], [1, 1, 1]],
+  [[0, 1, 0], [1, 1, 1], [0, 0, 0]],
+  [[0, 1, 1], [1, 1, 0], [0, 0, 0]],
+  [[1, 1, 0], [0, 1, 1], [0, 0, 0]],
+  [[1, 0, 0], [1, 1, 1], [0, 0, 0]],
+  [[0, 0, 1], [1, 1, 1], [0, 0, 0]],
 ]
+const COLORS = ['#22d3ee', '#facc15', '#c084fc', '#4ade80', '#fb7185', '#60a5fa', '#fb923c']
 
-const COLORS = ['#06b6d4', '#eab308', '#a855f7', '#22c55e', '#ef4444', '#3b82f6', '#f97316']
+type Piece = { type: number; shape: number[][]; x: number; y: number }
+type Particle = { x: number; y: number; vx: number; vy: number; life: number; color: string }
+type Status = 'ready' | 'playing' | 'paused' | 'over'
 
-type Piece = {
-  shape: number[][]
-  color: string
-  x: number
-  y: number
-  type: number
-}
+const emptyRow = () => Array<number>(COLS).fill(0)
+const spawn = (type: number): Piece => ({
+  type,
+  shape: SHAPES[type],
+  x: Math.floor((COLS - SHAPES[type][0].length) / 2),
+  y: type === 0 ? -1 : 0,
+})
+const rotateCW = (m: number[][]) => m[0].map((_, i) => m.map((r) => r[i]).reverse())
 
-type Particle = {
-  x: number
-  y: number
-  vx: number
-  vy: number
-  life: number
-  color: string
-  size: number
-}
+const freshGame = () => ({
+  board: Array.from({ length: ROWS }, emptyRow),
+  piece: null as Piece | null,
+  queue: [] as number[],
+  bag: [] as number[],
+  hold: null as number | null,
+  canHold: true,
+  score: 0,
+  lines: 0,
+  level: 1,
+  combo: -1,
+  b2b: false,
+  fall: 0,
+  lock: 0,
+  resets: 0,
+  clearing: [] as number[],
+  clearT: 0,
+  shake: 0,
+  popup: '',
+  popupT: 0,
+  particles: [] as Particle[],
+  status: 'ready' as Status,
+  best: 0,
+  newBest: false,
+})
+type Game = ReturnType<typeof freshGame>
 
-type Star = {
-  left: number
-  top: number
-  opacity: number
-  delay: number
-}
+const snapshot = (g: Game) => ({
+  score: g.score, lines: g.lines, level: g.level, best: g.best, newBest: g.newBest,
+  status: g.status, hold: g.hold, queue: g.queue.slice(0, 3),
+})
 
-const createBoard = () => Array.from({ length: ROWS }, () => Array(COLS).fill(0))
-const rotate = (shape: number[][]) => shape[0].map((_, i) => shape.map((row) => row[i]).reverse())
-const randomPiece = (): Piece => {
-  const type = Math.floor(Math.random() * SHAPES.length)
-  return {
-    shape: SHAPES[type],
-    color: COLORS[type],
-    x: Math.floor((COLS - SHAPES[type][0].length) / 2),
-    y: 0,
-    type,
-  }
+const hits = (g: Game, p: Piece) =>
+  p.shape.some((row, y) =>
+    row.some((c, x) => {
+      if (!c) return false
+      const bx = p.x + x
+      const by = p.y + y
+      return bx < 0 || bx >= COLS || by >= ROWS || (by >= 0 && g.board[by][bx] !== 0)
+    }),
+  )
+
+function Mini({ type }: { type: number | null }) {
+  const rows = type === null ? [] : SHAPES[type].filter((r) => r.some(Boolean))
+  return (
+    <div className="h-8 min-w-10 flex flex-col items-center justify-center">
+      {rows.map((r, i) => (
+        <div key={i} className="flex">
+          {r.map((c, j) => (
+            <span key={j} className="w-2.5 h-2.5" style={{ background: c ? COLORS[type!] : 'transparent' }} />
+          ))}
+        </div>
+      ))}
+    </div>
+  )
 }
 
 export default function TetrisPage() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const [board, setBoard] = useState<number[][]>(createBoard())
-  const [currentPiece, setCurrentPiece] = useState<Piece | null>(null)
-  const [nextPiece, setNextPiece] = useState<Piece | null>(null)
-  const [score, setScore] = useState(0)
-  const [level, setLevel] = useState(1)
-  const [lines, setLines] = useState(0)
-  const [gameOver, setGameOver] = useState(false)
-  const [paused, setPaused] = useState(false)
-  const [started, setStarted] = useState(false)
-  const [shake, setShake] = useState(false)
-  const [flash, setFlash] = useState(false)
-  const [musicOn, setMusicOn] = useState(true)
-  const [soundOn, setSoundOn] = useState(true)
-  const [starPositions, setStarPositions] = useState<Star[]>([])
+  const game = useRef<Game>(freshGame())
+  const audio = useRef<AudioContext | null>(null)
+  const sfxOn = useRef(true)
+  const musicOn = useRef(true)
+  const [hud, setHud] = useState(() => snapshot(freshGame()))
+  const [sfx, setSfx] = useState(true)
+  const [music, setMusic] = useState(true)
 
-  const gameLoopRef = useRef<NodeJS.Timeout | null>(null)
-  const audioCtxRef = useRef<AudioContext | null>(null)
-  const musicIntervalRef = useRef<NodeJS.Timeout | null>(null)
-  const musicStepRef = useRef(0)
-  const particlesRef = useRef<Particle[]>([])
+  const sync = useCallback(() => setHud(snapshot(game.current)), [])
 
-  // Generate stars client-side (no Math.random in JSX)
-  useEffect(() => {
-    const stars = Array.from({ length: 30 }).map(() => ({
-      left: Math.random() * 100,
-      top: Math.random() * 100,
-      opacity: Math.random() * 0.7 + 0.2,
-      delay: Math.random() * 3,
-    }))
-    setStarPositions(stars)
+  const tone = useCallback((freq: number, dur = 0.08, delay = 0, vol = 0.08, type: OscillatorType = 'square') => {
+    const ctx = audio.current
+    if (!ctx) return
+    const t = ctx.currentTime + delay
+    const osc = ctx.createOscillator()
+    const gain = ctx.createGain()
+    osc.type = type
+    osc.frequency.value = freq
+    gain.gain.setValueAtTime(vol, t)
+    gain.gain.exponentialRampToValueAtTime(0.001, t + dur)
+    osc.connect(gain)
+    gain.connect(ctx.destination)
+    osc.start(t)
+    osc.stop(t + dur)
   }, [])
 
-  const getCtx = () => {
-    if (!audioCtxRef.current) {
-      audioCtxRef.current = new (window.AudioContext || (window as any).webkitAudioContext)()
-    }
-    return audioCtxRef.current
+  const beep = useCallback((notes: number[], dur = 0.08) => {
+    if (sfxOn.current) notes.forEach((f, i) => tone(f, dur, i * 0.06))
+  }, [tone])
+
+  const saveBest = (g: Game) => {
+    if (g.score <= g.best) return
+    g.best = g.score
+    g.newBest = true
+    try { localStorage.setItem(BEST_KEY, String(g.best)) } catch {}
   }
 
-  const playTone = (freq: number, duration: number, type: OscillatorType = 'sine', volume = 0.1, slideTo?: number) => {
-    if (!soundOn) return
+  const nextType = (g: Game) => {
+    // 7-bag: every shape appears once per 7 pieces
+    while (g.queue.length < 4) {
+      if (!g.bag.length) g.bag = [0, 1, 2, 3, 4, 5, 6].sort(() => Math.random() - 0.5)
+      g.queue.push(g.bag.pop()!)
+    }
+    return g.queue.shift()!
+  }
+
+  const place = (g: Game, type: number) => {
+    g.piece = spawn(type)
+    g.fall = g.lock = g.resets = 0
+    if (hits(g, g.piece)) {
+      g.status = 'over'
+      saveBest(g)
+      beep([400, 300, 200, 130], 0.25)
+    }
+  }
+
+  const lockPiece = () => {
+    const g = game.current
+    const p = g.piece!
+    let above = false
+    p.shape.forEach((row, y) =>
+      row.forEach((c, x) => {
+        if (!c) return
+        if (p.y + y < 0) above = true
+        else g.board[p.y + y][p.x + x] = p.type + 1
+      }),
+    )
+    g.piece = null
+    g.canHold = true
+    if (above) {
+      g.status = 'over'
+      saveBest(g)
+      sync()
+      return
+    }
+    const full = g.board.map((r, i) => (r.every(Boolean) ? i : -1)).filter((i) => i >= 0)
+    if (!full.length) {
+      g.combo = -1
+      beep([160])
+      place(g, nextType(g))
+    } else {
+      const n = full.length
+      g.combo++
+      const bonus = n === 4 && g.b2b
+      let pts = [0, 100, 300, 500, 800][n] * g.level
+      if (bonus) pts = Math.floor(pts * 1.5)
+      pts += g.combo * 50 * g.level
+      g.b2b = n === 4
+      g.score += pts
+      g.popup = `${bonus ? 'Back-to-back ' : ''}${['', 'Single', 'Double', 'Triple', 'Tetris!'][n]}${g.combo > 0 ? ` x${g.combo + 1}` : ''}  +${pts}`
+      g.popupT = 1100
+      g.shake = n * 3
+      g.clearing = full
+      g.clearT = CLEAR_MS
+      full.forEach((row) =>
+        g.board[row].forEach((c, x) => {
+          for (let i = 0; i < 3; i++)
+            g.particles.push({
+              x: x * S + S / 2, y: row * S + S / 2,
+              vx: (Math.random() - 0.5) * 9, vy: (Math.random() - 0.8) * 8,
+              life: 1, color: COLORS[c - 1],
+            })
+        }),
+      )
+      // pitch climbs with the combo
+      const base = 440 * Math.pow(1.12, Math.min(g.combo, 8))
+      beep(n === 4 ? [base, base * 1.25, base * 1.5, base * 2] : [base, base * 1.25, base * 1.5], 0.12)
+    }
+    saveBest(g)
+    sync()
+  }
+
+  const finishClear = (g: Game) => {
+    const kept = g.board.filter((_, i) => !g.clearing.includes(i))
+    while (kept.length < ROWS) kept.unshift(emptyRow())
+    g.board = kept
+    g.lines += g.clearing.length
+    g.clearing = []
+    const level = Math.floor(g.lines / 10) + 1
+    if (level > g.level) {
+      g.level = level
+      g.popup = `Level ${level}`
+      g.popupT = 1200
+      beep([523, 659, 784, 1046], 0.15)
+    }
+    place(g, nextType(g))
+    sync()
+  }
+
+  const active = () => {
+    const g = game.current
+    return g.status === 'playing' && g.piece ? g : null
+  }
+
+  const tryMove = (next: Piece) => {
+    const g = active()
+    if (!g || hits(g, next)) return false
+    g.piece = next
+    if (g.resets < 15) { g.lock = 0; g.resets++ }
+    return true
+  }
+
+  const move = (dx: number) => {
+    const p = game.current.piece
+    if (p && tryMove({ ...p, x: p.x + dx })) beep([240], 0.03)
+  }
+
+  const rotate = () => {
+    const p = game.current.piece
+    if (!p) return
+    const shape = rotateCW(p.shape)
+    // wall kicks: try nearby positions before giving up
+    for (const [dx, dy] of [[0, 0], [-1, 0], [1, 0], [0, -1], [-2, 0], [2, 0]]) {
+      if (tryMove({ ...p, shape, x: p.x + dx, y: p.y + dy })) return beep([600], 0.04)
+    }
+  }
+
+  const softDrop = () => {
+    const g = active()
+    if (!g) return
+    const next = { ...g.piece!, y: g.piece!.y + 1 }
+    if (!hits(g, next)) { g.piece = next; g.score++; g.fall = 0; sync() }
+  }
+
+  const hardDrop = () => {
+    const g = active()
+    if (!g) return
+    const p = { ...g.piece! }
+    while (!hits(g, { ...p, y: p.y + 1 })) { p.y++; g.score += 2 }
+    g.piece = p
+    g.shake = 3
+    lockPiece()
+  }
+
+  const hold = () => {
+    const g = active()
+    if (!g || !g.canHold) return
+    const current = g.piece!.type
+    const swap = g.hold
+    g.hold = current
+    g.canHold = false
+    place(g, swap ?? nextType(g))
+    beep([350, 500], 0.05)
+    sync()
+  }
+
+  const startAudio = () => {
     try {
-      const ctx = getCtx()
-      const osc = ctx.createOscillator()
-      const gain = ctx.createGain()
-      osc.type = type
-      osc.frequency.setValueAtTime(freq, ctx.currentTime)
-      if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, ctx.currentTime + duration)
-      gain.gain.setValueAtTime(volume, ctx.currentTime)
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration)
-      osc.connect(gain)
-      gain.connect(ctx.destination)
-      osc.start(ctx.currentTime)
-      osc.stop(ctx.currentTime + duration)
+      audio.current ??= new AudioContext()
+      audio.current.resume()
     } catch {}
   }
 
-  const playNoise = (duration: number, volume = 0.1) => {
-    if (!soundOn) return
-    try {
-      const ctx = getCtx()
-      const bufferSize = ctx.sampleRate * duration
-      const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate)
-      const data = buffer.getChannelData(0)
-      for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1
-      const noise = ctx.createBufferSource()
-      noise.buffer = buffer
-      const gain = ctx.createGain()
-      gain.gain.setValueAtTime(volume, ctx.currentTime)
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration)
-      noise.connect(gain)
-      gain.connect(ctx.destination)
-      noise.start(ctx.currentTime)
-    } catch {}
+  const start = () => {
+    startAudio()
+    const best = game.current.best
+    const g = (game.current = freshGame())
+    g.best = best
+    g.status = 'playing'
+    place(g, nextType(g))
+    sync()
   }
 
-  const playSound = (type: 'drop' | 'rotate' | 'line' | 'combo' | 'levelup' | 'gameover' | 'harddrop') => {
-    if (!soundOn) return
-    if (type === 'drop') playTone(180, 0.08, 'triangle', 0.15, 80)
-    if (type === 'rotate') playTone(600, 0.04, 'square', 0.06)
-    if (type === 'harddrop') {
-      playTone(300, 0.1, 'triangle', 0.2, 60)
-      playNoise(0.1, 0.15)
-    }
-    if (type === 'line') {
-      playTone(523, 0.08, 'square', 0.15)
-      setTimeout(() => playTone(659, 0.08, 'square', 0.15), 60)
-      setTimeout(() => playTone(784, 0.12, 'square', 0.15), 120)
-      playNoise(0.15, 0.2)
-    }
-    if (type === 'combo') {
-      playTone(880, 0.1, 'sawtooth', 0.15)
-      setTimeout(() => playTone(1046, 0.1, 'sawtooth', 0.15), 50)
-      setTimeout(() => playTone(1318, 0.2, 'sawtooth', 0.15), 100)
-      playNoise(0.3, 0.25)
-    }
-    if (type === 'levelup') {
-      [523, 659, 784, 1046, 1318].forEach((f, i) => setTimeout(() => playTone(f, 0.15, 'square', 0.15), i * 90))
-      setTimeout(() => playNoise(0.4, 0.15), 500)
-    }
-    if (type === 'gameover') {
-      playTone(400, 0.3, 'sawtooth', 0.2, 100)
-      setTimeout(() => playTone(300, 0.3, 'sawtooth', 0.2, 80), 300)
-      setTimeout(() => playTone(200, 0.6, 'sawtooth', 0.2, 50), 600)
-    }
+  const togglePause = () => {
+    const g = game.current
+    if (g.status === 'playing') g.status = 'paused'
+    else if (g.status === 'paused') { startAudio(); g.status = 'playing' }
+    sync()
   }
 
-  // EXTREME background music
-  const startBgMusic = () => {
-    if (!musicOn) return
-    const bass = [65.41, 65.41, 98.0, 98.0, 65.41, 65.41, 110.0, 98.0]
-    const lead = [523.25, 659.25, 783.99, 659.25, 523.25, 783.99, 880.0, 783.99, 659.25, 523.25, 659.25, 783.99, 880.0, 1046.5, 880.0, 783.99]
-    musicIntervalRef.current = setInterval(() => {
-      if (musicOn && started && !gameOver && !paused) {
-        const step = musicStepRef.current
-        playTone(bass[step % bass.length], 0.15, 'sawtooth', 0.08)
-        playTone(lead[step % lead.length], 0.12, 'square', 0.05)
-        if (step % 2 === 0) playNoise(0.05, 0.12)
-        if (step % 4 === 2) playNoise(0.03, 0.08)
-        musicStepRef.current++
-      }
-    }, 140)
-  }
-
-  const stopBgMusic = () => {
-    if (musicIntervalRef.current) {
-      clearInterval(musicIntervalRef.current)
-      musicIntervalRef.current = null
-    }
-  }
-
-  useEffect(() => {
-    if (started && !gameOver && !paused && musicOn) startBgMusic()
-    else stopBgMusic()
-    return () => stopBgMusic()
-  }, [started, gameOver, paused, musicOn])
-
-  const spawnParticles = (rows: number[]) => {
-    rows.forEach((row) => {
-      for (let x = 0; x < COLS; x++) {
-        const color = COLORS[board[row]?.[x] ? board[row][x] - 1 : Math.floor(Math.random() * COLORS.length)]
-        for (let i = 0; i < 4; i++) {
-          particlesRef.current.push({
-            x: x * BLOCK_SIZE + BLOCK_SIZE / 2,
-            y: row * BLOCK_SIZE + BLOCK_SIZE / 2,
-            vx: (Math.random() - 0.5) * 8,
-            vy: (Math.random() - 0.5) * 8,
-            life: 1,
-            color,
-            size: Math.random() * 4 + 2,
-          })
-        }
-      }
-    })
-  }
-
-  const draw = useCallback(() => {
-    const canvas = canvasRef.current
-    if (!canvas) return
-    const ctx = canvas.getContext('2d')
+  const draw = () => {
+    const ctx = canvasRef.current?.getContext('2d')
     if (!ctx) return
+    const g = game.current
+    ctx.save()
+    ctx.fillStyle = '#0b0a18'
+    ctx.fillRect(0, 0, COLS * S, ROWS * S)
+    if (g.shake > 0.3) ctx.translate((Math.random() - 0.5) * g.shake, (Math.random() - 0.5) * g.shake)
+    ctx.strokeStyle = 'rgba(255,255,255,0.04)'
+    for (let x = 0; x <= COLS; x++) ctx.strokeRect(x * S, 0, 0, ROWS * S)
+    for (let y = 0; y <= ROWS; y++) ctx.strokeRect(0, y * S, COLS * S, 0)
 
-    ctx.fillStyle = '#0a0a12'
-    ctx.fillRect(0, 0, COLS * BLOCK_SIZE, ROWS * BLOCK_SIZE)
-
-    ctx.strokeStyle = 'rgba(255,255,255,0.03)'
-    ctx.lineWidth = 1
-    for (let i = 0; i <= COLS; i++) {
-      ctx.beginPath()
-      ctx.moveTo(i * BLOCK_SIZE, 0)
-      ctx.lineTo(i * BLOCK_SIZE, ROWS * BLOCK_SIZE)
-      ctx.stroke()
-    }
-    for (let i = 0; i <= ROWS; i++) {
-      ctx.beginPath()
-      ctx.moveTo(0, i * BLOCK_SIZE)
-      ctx.lineTo(COLS * BLOCK_SIZE, i * BLOCK_SIZE)
-      ctx.stroke()
-    }
-
-    for (let y = 0; y < ROWS; y++) {
-      for (let x = 0; x < COLS; x++) {
-        if (board[y][x] !== 0) {
-          ctx.fillStyle = COLORS[board[y][x] - 1]
-          ctx.fillRect(x * BLOCK_SIZE + 1, y * BLOCK_SIZE + 1, BLOCK_SIZE - 2, BLOCK_SIZE - 2)
-          ctx.shadowColor = COLORS[board[y][x] - 1]
-          ctx.shadowBlur = 5
-          ctx.fillRect(x * BLOCK_SIZE + 1, y * BLOCK_SIZE + 1, BLOCK_SIZE - 2, BLOCK_SIZE - 2)
-          ctx.shadowBlur = 0
-        }
+    const block = (x: number, y: number, color: string, ghost = false) => {
+      if (ghost) {
+        ctx.strokeStyle = color
+        ctx.globalAlpha = 0.45
+        ctx.lineWidth = 2
+        ctx.strokeRect(x * S + 3, y * S + 3, S - 6, S - 6)
+        ctx.globalAlpha = 1
+        return
       }
+      ctx.fillStyle = color
+      ctx.fillRect(x * S + 1, y * S + 1, S - 2, S - 2)
+      ctx.fillStyle = 'rgba(255,255,255,0.35)'
+      ctx.fillRect(x * S + 3, y * S + 3, S - 6, 4)
+      ctx.fillStyle = 'rgba(0,0,0,0.25)'
+      ctx.fillRect(x * S + 3, y * S + S - 7, S - 6, 4)
     }
+    const drawPiece = (p: Piece, ghost = false) =>
+      p.shape.forEach((row, y) => row.forEach((c, x) => c && block(p.x + x, p.y + y, COLORS[p.type], ghost)))
 
-    if (currentPiece) {
-      for (let y = 0; y < currentPiece.shape.length; y++) {
-        for (let x = 0; x < currentPiece.shape[y].length; x++) {
-          if (currentPiece.shape[y][x]) {
-            ctx.fillStyle = currentPiece.color
-            ctx.fillRect(
-              (currentPiece.x + x) * BLOCK_SIZE + 1,
-              (currentPiece.y + y) * BLOCK_SIZE + 1,
-              BLOCK_SIZE - 2,
-              BLOCK_SIZE - 2
-            )
-            ctx.shadowColor = currentPiece.color
-            ctx.shadowBlur = 12
-            ctx.fillRect(
-              (currentPiece.x + x) * BLOCK_SIZE + 1,
-              (currentPiece.y + y) * BLOCK_SIZE + 1,
-              BLOCK_SIZE - 2,
-              BLOCK_SIZE - 2
-            )
-            ctx.shadowBlur = 0
-          }
-        }
-      }
+    g.board.forEach((row, y) =>
+      row.forEach((c, x) => c && block(x, y, g.clearing.includes(y) ? '#ffffff' : COLORS[c - 1])),
+    )
+    if (g.piece) {
+      const ghost = { ...g.piece }
+      while (!hits(g, { ...ghost, y: ghost.y + 1 })) ghost.y++
+      drawPiece(ghost, true)
+      drawPiece(g.piece)
     }
-
-    particlesRef.current = particlesRef.current.filter((p) => p.life > 0)
-    particlesRef.current.forEach((p) => {
-      p.x += p.vx
-      p.y += p.vy
-      p.vy += 0.3
-      p.life -= 0.03
+    g.particles.forEach((p) => {
+      ctx.globalAlpha = Math.max(0, p.life)
       ctx.fillStyle = p.color
-      ctx.globalAlpha = p.life
-      ctx.beginPath()
-      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2)
-      ctx.fill()
+      ctx.fillRect(p.x, p.y, 5, 5)
     })
     ctx.globalAlpha = 1
-  }, [board, currentPiece])
-
-  useEffect(() => {
-    let animId: number
-    const loop = () => {
-      draw()
-      animId = requestAnimationFrame(loop)
+    if (g.popupT > 0) {
+      ctx.font = 'bold 20px system-ui, sans-serif'
+      ctx.textAlign = 'center'
+      ctx.fillStyle = '#fde68a'
+      ctx.fillText(g.popup, (COLS * S) / 2, 150 + g.popupT / 30, COLS * S - 16)
     }
-    animId = requestAnimationFrame(loop)
-    return () => cancelAnimationFrame(animId)
-  }, [draw])
+    ctx.restore()
+  }
 
-  const checkCollision = (piece: Piece, board: number[][]): boolean => {
-    for (let y = 0; y < piece.shape.length; y++) {
-      for (let x = 0; x < piece.shape[y].length; x++) {
-        if (piece.shape[y][x]) {
-          const boardX = piece.x + x
-          const boardY = piece.y + y
-          if (boardX < 0 || boardX >= COLS || boardY >= ROWS) return true
-          if (boardY >= 0 && board[boardY][boardX]) return true
+  // Keep the loop and listeners on the latest functions
+  const tick = (dt: number) => {
+    const g = game.current
+    if (g.status === 'playing') {
+      if (g.clearing.length) {
+        g.clearT -= dt
+        if (g.clearT <= 0) finishClear(g)
+      } else if (g.piece) {
+        const down = { ...g.piece, y: g.piece.y + 1 }
+        if (hits(g, down)) {
+          g.lock += dt
+          if (g.lock >= LOCK_MS) lockPiece()
+        } else {
+          g.fall += dt
+          if (g.fall >= Math.max(60, 800 * Math.pow(0.85, g.level - 1))) { g.piece = down; g.fall = 0 }
         }
       }
     }
-    return false
+    if (g.status !== 'paused') {
+      g.shake *= 0.85
+      g.popupT -= dt
+      g.particles = g.particles.filter((p) => p.life > 0)
+      g.particles.forEach((p) => { p.x += p.vx; p.y += p.vy; p.vy += 0.35; p.life -= 0.03 })
+    }
+    draw()
   }
 
-  const mergePiece = (board: number[][], piece: Piece): number[][] => {
-    const newBoard = board.map((row) => [...row])
-    for (let y = 0; y < piece.shape.length; y++) {
-      for (let x = 0; x < piece.shape[y].length; x++) {
-        if (piece.shape[y][x]) {
-          const boardY = piece.y + y
-          if (boardY >= 0) newBoard[boardY][piece.x + x] = piece.type + 1
-        }
-      }
+  const onKey = (e: KeyboardEvent) => {
+    const g = game.current
+    const k = e.key.toLowerCase()
+    if (k === 'p' || k === 'escape') return togglePause()
+    if (g.status !== 'playing') return
+    const map: Record<string, () => void> = {
+      arrowleft: () => move(-1), arrowright: () => move(1), arrowdown: softDrop,
+      arrowup: rotate, ' ': hardDrop, c: hold,
     }
-    return newBoard
+    if (map[k]) {
+      e.preventDefault()
+      if (e.repeat && (k === ' ' || k === 'arrowup')) return
+      map[k]()
+    }
   }
 
-  const moveDown = useCallback(() => {
-    if (!currentPiece || gameOver || paused) return
-    const movedPiece = { ...currentPiece, y: currentPiece.y + 1 }
-    if (!checkCollision(movedPiece, board)) {
-      setCurrentPiece(movedPiece)
-    } else {
-      const mergedBoard = mergePiece(board, currentPiece)
-      const fullRows = mergedBoard.map((row, i) => (row.every((cell) => cell !== 0) ? i : -1)).filter((i) => i !== -1)
+  const api = useRef({ tick, onKey })
+  useEffect(() => { api.current = { tick, onKey } })
 
-      if (fullRows.length > 0) {
-        spawnParticles(fullRows)
-        setShake(true)
-        setFlash(true)
-
-        if (fullRows.length >= 3) playSound('combo')
-        else playSound('line')
-
-        setTimeout(() => {
-          const newBoard = mergedBoard.filter((_, i) => !fullRows.includes(i))
-          const cleared = fullRows.length
-          while (newBoard.length < ROWS) newBoard.unshift(Array(COLS).fill(0))
-          setBoard(newBoard)
-          setShake(false)
-          setFlash(false)
-          setLines((l) => l + cleared)
-          const points = [0, 100, 300, 500, 800][cleared] * level
-          setScore((s) => s + points)
-        }, 250)
-      } else {
-        setBoard(mergedBoard)
-        playSound('drop')
-      }
-
-      const newPiece = nextPiece || randomPiece()
-      const newNext = randomPiece()
-      if (checkCollision(newPiece, mergedBoard)) {
-        setGameOver(true)
-        playSound('gameover')
-        stopBgMusic()
-      } else {
-        setCurrentPiece(newPiece)
-        setNextPiece(newNext)
-      }
+  useEffect(() => {
+    try { game.current.best = Number(localStorage.getItem(BEST_KEY)) || 0 } catch {}
+    sync()
+    let raf = 0
+    let last = performance.now()
+    const loop = (now: number) => {
+      api.current.tick(Math.min(50, now - last))
+      last = now
+      raf = requestAnimationFrame(loop)
     }
-  }, [currentPiece, board, gameOver, paused, level, nextPiece])
+    raf = requestAnimationFrame(loop)
 
-  const moveDownRef = useRef(moveDown)
-  useEffect(() => {
-    moveDownRef.current = moveDown
-  }, [moveDown])
+    const key = (e: KeyboardEvent) => api.current.onKey(e)
+    const hidden = () => {
+      if (document.hidden && game.current.status === 'playing') { game.current.status = 'paused'; sync() }
+    }
+    window.addEventListener('keydown', key)
+    document.addEventListener('visibilitychange', hidden)
 
-  useEffect(() => {
-    if (!started || gameOver || paused) return
-    const speed = Math.max(80, 800 - (level - 1) * 80)
-    gameLoopRef.current = setInterval(() => moveDownRef.current(), speed)
+    const bass = [110, 110, 165, 110, 131, 131, 147, 165]
+    let step = 0
+    const beat = setInterval(() => {
+      if (musicOn.current && game.current.status === 'playing') tone(bass[step++ % 8], 0.18, 0, 0.05, 'triangle')
+    }, 220)
+
     return () => {
-      if (gameLoopRef.current) clearInterval(gameLoopRef.current)
+      cancelAnimationFrame(raf)
+      clearInterval(beat)
+      window.removeEventListener('keydown', key)
+      document.removeEventListener('visibilitychange', hidden)
+      audio.current?.close()
+      audio.current = null
     }
-  }, [started, gameOver, paused, level])
+  }, [sync, tone])
 
-  useEffect(() => {
-    const handleKey = (e: KeyboardEvent) => {
-      if (!started || gameOver || paused || !currentPiece) return
-      if (e.key === 'ArrowLeft') {
-        e.preventDefault()
-        const moved = { ...currentPiece, x: currentPiece.x - 1 }
-        if (!checkCollision(moved, board)) setCurrentPiece(moved)
-      } else if (e.key === 'ArrowRight') {
-        e.preventDefault()
-        const moved = { ...currentPiece, x: currentPiece.x + 1 }
-        if (!checkCollision(moved, board)) setCurrentPiece(moved)
-      } else if (e.key === 'ArrowDown') {
-        e.preventDefault()
-        moveDown()
-      } else if (e.key === 'ArrowUp') {
-        e.preventDefault()
-        const rotated = { ...currentPiece, shape: rotate(currentPiece.shape) }
-        if (!checkCollision(rotated, board)) {
-          setCurrentPiece(rotated)
-          playSound('rotate')
-        }
-      } else if (e.key === ' ') {
-        e.preventDefault()
-        let moved = { ...currentPiece }
-        while (!checkCollision({ ...moved, y: moved.y + 1 }, board)) {
-          moved = { ...moved, y: moved.y + 1 }
-        }
-        setCurrentPiece(moved)
-        playSound('harddrop')
-      }
-    }
-    window.addEventListener('keydown', handleKey)
-    return () => window.removeEventListener('keydown', handleKey)
-  }, [started, gameOver, paused, currentPiece, board, moveDown])
-
-  // Touch handlers
-  const touchMoveLeft = () => {
-    if (!currentPiece || gameOver || paused) return
-    const moved = { ...currentPiece, x: currentPiece.x - 1 }
-    if (!checkCollision(moved, board)) setCurrentPiece(moved)
-  }
-
-  const touchMoveRight = () => {
-    if (!currentPiece || gameOver || paused) return
-    const moved = { ...currentPiece, x: currentPiece.x + 1 }
-    if (!checkCollision(moved, board)) setCurrentPiece(moved)
-  }
-
-  const touchMoveDown = () => {
-    if (!currentPiece || gameOver || paused) return
-    moveDown()
-  }
-
-  const touchRotate = () => {
-    if (!currentPiece || gameOver || paused) return
-    const rotated = { ...currentPiece, shape: rotate(currentPiece.shape) }
-    if (!checkCollision(rotated, board)) {
-      setCurrentPiece(rotated)
-      playSound('rotate')
-    }
-  }
-
-  const touchHardDrop = () => {
-    if (!currentPiece || gameOver || paused) return
-    let moved = { ...currentPiece }
-    while (!checkCollision({ ...moved, y: moved.y + 1 }, board)) {
-      moved = { ...moved, y: moved.y + 1 }
-    }
-    setCurrentPiece(moved)
-    playSound('harddrop')
-  }
-
-  // Keep the latest handlers so held buttons never use an old board
-  const actions = { left: touchMoveLeft, right: touchMoveRight, down: touchMoveDown, rotate: touchRotate, drop: touchHardDrop }
-  const actionsRef = useRef(actions)
-  useEffect(() => {
-    actionsRef.current = actions
-  })
-
-  const holdDelayRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const holdRepeatRef = useRef<ReturnType<typeof setInterval> | null>(null)
-  const stopHold = useCallback(() => {
-    if (holdDelayRef.current) clearTimeout(holdDelayRef.current)
-    if (holdRepeatRef.current) clearInterval(holdRepeatRef.current)
-  }, [])
-  useEffect(() => stopHold, [stopHold])
-
-  const press = (name: keyof typeof actions, repeat = false) => ({
+  // Hold a touch button to repeat
+  const timers = useRef<{ d?: ReturnType<typeof setTimeout>; r?: ReturnType<typeof setInterval> }>({})
+  const stop = () => { clearTimeout(timers.current.d); clearInterval(timers.current.r) }
+  useEffect(() => stop, [])
+  const press = (fn: () => void, repeat = false) => ({
     onPointerDown: () => {
-      stopHold()
-      actionsRef.current[name]()
-      if (repeat) {
-        holdDelayRef.current = setTimeout(() => {
-          holdRepeatRef.current = setInterval(() => actionsRef.current[name](), 70)
-        }, 180)
-      }
+      stop()
+      fn()
+      if (repeat) timers.current.d = setTimeout(() => { timers.current.r = setInterval(() => api.current.onKey(new KeyboardEvent('keydown', { key: repeatKey(fn) })), 60) }, 170)
     },
-    onPointerUp: stopHold,
-    onPointerLeave: stopHold,
-    onPointerCancel: stopHold,
-    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
-    // keyboard activation only; touches are handled on pointer down
-    onClick: (e: React.MouseEvent) => { if (e.detail === 0) actionsRef.current[name]() },
+    onPointerUp: stop,
+    onPointerLeave: stop,
+    onPointerCancel: stop,
   })
+  const repeatKey = (fn: () => void) => (fn === left ? 'ArrowLeft' : fn === right ? 'ArrowRight' : 'ArrowDown')
+  const left = () => move(-1)
+  const right = () => move(1)
 
-  const swipeRef = useRef<{ x: number; y: number; lastX: number; moved: boolean } | null>(null)
-  const swipeStart = (e: React.PointerEvent) => {
-    if (e.pointerType === 'mouse') return
-    swipeRef.current = { x: e.clientX, y: e.clientY, lastX: e.clientX, moved: false }
+  const swipe = useRef<{ x: number; y: number; lastX: number; moved: boolean } | null>(null)
+  const swipeStart = (e: RPointerEvent) => {
+    if (e.pointerType !== 'mouse') swipe.current = { x: e.clientX, y: e.clientY, lastX: e.clientX, moved: false }
   }
-  const swipeMove = (e: React.PointerEvent) => {
-    const sw = swipeRef.current
-    if (!sw) return
-    const dx = e.clientX - sw.lastX
-    if (Math.abs(dx) < 28) return
-    actionsRef.current[dx > 0 ? 'right' : 'left']()
-    sw.lastX = e.clientX
-    sw.moved = true
+  const swipeMove = (e: RPointerEvent) => {
+    const s = swipe.current
+    if (!s || Math.abs(e.clientX - s.lastX) < 26) return
+    move(e.clientX > s.lastX ? 1 : -1)
+    s.lastX = e.clientX
+    s.moved = true
   }
-  const swipeEnd = (e: React.PointerEvent) => {
-    const sw = swipeRef.current
-    swipeRef.current = null
-    if (!sw || sw.moved) return
-    const dx = e.clientX - sw.x
-    const dy = e.clientY - sw.y
-    if (Math.abs(dx) < 10 && Math.abs(dy) < 10) actionsRef.current.rotate()
-    else if (dy > 60 && dy > Math.abs(dx)) actionsRef.current.drop()
-  }
-
-  const startGame = () => {
-    setBoard(createBoard())
-    setCurrentPiece(randomPiece())
-    setNextPiece(randomPiece())
-    setScore(0)
-    setLines(0)
-    setLevel(1)
-    setGameOver(false)
-    setPaused(false)
-    setStarted(true)
-    particlesRef.current = []
-    musicStepRef.current = 0
+  const swipeEnd = (e: RPointerEvent) => {
+    const s = swipe.current
+    swipe.current = null
+    if (!s || s.moved) return
+    const dx = e.clientX - s.x
+    const dy = e.clientY - s.y
+    if (Math.abs(dx) < 10 && Math.abs(dy) < 10) rotate()
+    else if (Math.abs(dy) > 50) (dy > 0 ? hardDrop : hold)()
   }
 
-  useEffect(() => {
-    const newLevel = Math.floor(lines / 10) + 1
-    if (newLevel !== level) {
-      setLevel(newLevel)
-      playSound('levelup')
-    }
-  }, [lines, level])
+  const btn = 'h-14 rounded-2xl border border-white/10 bg-white/5 text-white text-lg font-bold select-none touch-none active:scale-95'
+  const chip = 'flex items-center gap-1 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs text-gray-300'
+  const playing = hud.status === 'playing' || hud.status === 'paused'
 
   return (
-    <div className="max-w-5xl mx-auto relative">
-      {/* 2D Mountain Background */}
-      <div className="fixed inset-0 pointer-events-none z-0">
-        <svg
-          className="absolute bottom-0 left-0 w-full h-[60vh]"
-          viewBox="0 0 1440 600"
-          preserveAspectRatio="none"
-          xmlns="http://www.w3.org/2000/svg"
-        >
-          <defs>
-            <linearGradient id="mount1" x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stopColor="#1e1b4b" />
-              <stop offset="100%" stopColor="#0f0f17" />
-            </linearGradient>
-            <linearGradient id="mount2" x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stopColor="#312e81" />
-              <stop offset="100%" stopColor="#0f0f17" />
-            </linearGradient>
-            <linearGradient id="mount3" x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stopColor="#4c1d95" />
-              <stop offset="100%" stopColor="#0f0f17" />
-            </linearGradient>
-          </defs>
-          <path d="M0,600 L0,400 Q120,350 240,380 Q360,410 480,370 Q600,330 720,360 Q840,390 960,350 Q1080,310 1200,340 Q1320,370 1440,350 L1440,600 Z" fill="url(#mount1)" opacity="0.7" />
-          <path d="M0,600 L0,450 Q150,380 300,420 Q450,460 600,400 Q750,340 900,390 Q1050,440 1200,380 Q1350,320 1440,370 L1440,600 Z" fill="url(#mount2)" opacity="0.6" />
-          <path d="M0,600 L0,500 Q200,440 400,480 Q600,520 800,460 Q1000,400 1200,450 Q1350,490 1440,470 L1440,600 Z" fill="url(#mount3)" opacity="0.5" />
-        </svg>
-        <div className="absolute top-0 left-0 w-full h-1/2 overflow-hidden">
-          {starPositions.map((star, i) => (
-            <div
-              key={i}
-              className="absolute w-0.5 h-0.5 bg-white rounded-full animate-pulse"
-              style={{
-                left: `${star.left}%`,
-                top: `${star.top}%`,
-                opacity: star.opacity,
-                animationDelay: `${star.delay}s`,
-              }}
-            />
-          ))}
+    <div className="max-w-md mx-auto flex flex-col gap-3 select-none">
+      <div className="flex items-end justify-between">
+        <div>
+          <p className="text-4xl font-black text-white tabular-nums">{hud.score.toLocaleString()}</p>
+          <p className="text-sm text-gray-400">Best {hud.best.toLocaleString()}</p>
+        </div>
+        <div className="flex gap-2">
+          <button className={chip} aria-label="Toggle music" onClick={(e) => { musicOn.current = !music; setMusic(!music); e.currentTarget.blur() }}>
+            <Music size={14} className={music ? 'text-purple-300' : 'opacity-30'} />
+          </button>
+          <button className={chip} aria-label="Toggle sound" onClick={(e) => { sfxOn.current = !sfx; setSfx(!sfx); e.currentTarget.blur() }}>
+            {sfx ? <Volume2 size={14} /> : <VolumeX size={14} />}
+          </button>
+          <button className={chip} aria-label="Pause" disabled={!playing} onClick={(e) => { togglePause(); e.currentTarget.blur() }}>
+            {hud.status === 'paused' ? <Play size={14} /> : <Pause size={14} />}
+          </button>
         </div>
       </div>
 
-      <div className="relative z-10">
-        <div className="flex items-center gap-3 mb-3 md:mb-6">
-          <div className="p-3 rounded-2xl bg-gradient-to-br from-purple-500/20 to-pink-500/20 border border-purple-500/30 backdrop-blur">
-            <Gamepad2 className="text-purple-400" size={28} />
-          </div>
-          <div>
-            <h1 className="text-3xl font-bold bg-gradient-to-r from-purple-400 via-pink-400 to-purple-400 bg-clip-text text-transparent">
-              Tetris
-            </h1>
-            <p className="hidden md:block text-gray-400 text-sm">Arrow keys to move, Up to rotate, Space for hard drop</p>
-            <p className="md:hidden text-gray-400 text-sm">Swipe to move, tap to rotate, swipe down to drop</p>
-          </div>
+      <div>
+        <div className="flex justify-between text-xs text-gray-400 mb-1">
+          <span>Level {hud.level}</span>
+          <span>{10 - (hud.lines % 10)} lines to level {hud.level + 1}</span>
         </div>
-
-        <div className="flex flex-col md:flex-row gap-6 justify-center items-start">
-          <div className="flex flex-col items-center gap-2 w-full md:w-auto">
-          <div className="flex items-center gap-4 h-9 text-sm text-gray-400 md:pointer-fine:hidden">
-            <span>Score <b className="text-white">{score}</b></span>
-            <span>Level <b className="text-purple-400">{level}</b></span>
-            <span>Lines <b className="text-blue-400">{lines}</b></span>
-            {nextPiece && (
-              <span className="flex items-center gap-2">
-                Next
-                <span aria-hidden className="flex flex-col">
-                  {nextPiece.shape.map((row, i) => (
-                    <span key={i} className="flex">
-                      {row.map((cell, j) => (
-                        <span key={j} className="w-2.5 h-2.5" style={{ backgroundColor: cell ? nextPiece.color : 'transparent' }} />
-                      ))}
-                    </span>
-                  ))}
-                </span>
-              </span>
-            )}
-          </div>
-          <div className={`relative rounded-3xl p-[1px] bg-gradient-to-br from-purple-500/40 via-pink-500/30 to-blue-500/40 ${shake ? 'animate-[shake_0.3s_ease-in-out]' : ''}`}>
-            <div className="bg-[#0a0a12] rounded-3xl p-2 md:p-4">
-              <canvas
-                ref={canvasRef}
-                width={COLS * BLOCK_SIZE}
-                height={ROWS * BLOCK_SIZE}
-                onPointerDown={swipeStart}
-                onPointerMove={swipeMove}
-                onPointerUp={swipeEnd}
-                onPointerCancel={() => { swipeRef.current = null }}
-                className="rounded-xl block aspect-[1/2] w-auto h-[calc(100dvh-290px)] min-h-[280px] max-h-[600px] md:pointer-fine:h-[600px] touch-none"
-              />
-
-              {flash && <div className="absolute inset-0 bg-white/30 rounded-3xl pointer-events-none animate-pulse" />}
-
-              {!started && (
-                <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/80 rounded-3xl backdrop-blur-sm">
-                  <Trophy className="text-purple-400 mb-4" size={56} />
-                  <p className="text-white font-bold text-2xl mb-4">Tetris</p>
-                  <button onClick={startGame} className="bg-gradient-to-r from-purple-500 to-pink-600 px-8 py-3 rounded-xl text-white font-semibold hover:opacity-90 transition">
-                    Start Game
-                  </button>
-                </div>
-              )}
-
-              {gameOver && (
-                <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/85 rounded-3xl backdrop-blur-sm">
-                  <p className="text-red-400 font-bold text-3xl mb-2">Game Over</p>
-                  <p className="text-white text-lg mb-6">Score: {score}</p>
-                  <button onClick={startGame} className="bg-gradient-to-r from-purple-500 to-pink-600 px-8 py-3 rounded-xl text-white font-semibold hover:opacity-90 transition">
-                    Play Again
-                  </button>
-                </div>
-              )}
-
-              {paused && !gameOver && (
-                <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/75 rounded-3xl backdrop-blur-sm">
-                  <p className="text-white font-bold text-3xl mb-6">Paused</p>
-                  <button onClick={() => setPaused(false)} className="bg-gradient-to-r from-purple-500 to-pink-600 px-8 py-3 rounded-xl text-white font-semibold hover:opacity-90 transition">
-                    Resume
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Touch controls: small screens and any touch device */}
-          <div className="grid grid-cols-5 gap-2 w-full max-w-sm md:pointer-fine:hidden">
-            <button type="button" aria-label="Move left" {...press('left', true)} className="h-14 rounded-2xl border font-bold text-xl select-none touch-none active:scale-95 transition bg-blue-500/20 border-blue-500/40 text-blue-300">←</button>
-            <button type="button" aria-label="Move right" {...press('right', true)} className="h-14 rounded-2xl border font-bold text-xl select-none touch-none active:scale-95 transition bg-blue-500/20 border-blue-500/40 text-blue-300">→</button>
-            <button type="button" aria-label="Rotate" {...press('rotate')} className="h-14 rounded-2xl border font-bold text-xl select-none touch-none active:scale-95 transition bg-purple-500/20 border-purple-500/40 text-purple-300">↻</button>
-            <button type="button" aria-label="Soft drop" {...press('down', true)} className="h-14 rounded-2xl border font-bold text-xl select-none touch-none active:scale-95 transition bg-yellow-500/20 border-yellow-500/40 text-yellow-300">↓</button>
-            <button type="button" aria-label="Hard drop" {...press('drop')} className="h-14 rounded-2xl border font-bold text-xl select-none touch-none active:scale-95 transition bg-pink-500/30 border-pink-500/40 text-white !text-sm">DROP</button>
-          </div>
-          </div>
-
-          <div className="flex flex-col gap-4 w-full md:w-56">
-            <div className="bg-[#1a1a25]/60 backdrop-blur-xl border border-white/5 rounded-2xl p-4 shadow-lg">
-              <p className="text-xs text-gray-400 mb-1">Score</p>
-              <p className="text-3xl font-bold text-white">{score}</p>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="bg-[#1a1a25]/60 backdrop-blur-xl border border-purple-500/20 rounded-2xl p-4 shadow-lg">
-                <p className="text-xs text-gray-400 mb-1">Level</p>
-                <p className="text-2xl font-bold text-purple-400">{level}</p>
-              </div>
-              <div className="bg-[#1a1a25]/60 backdrop-blur-xl border border-blue-500/20 rounded-2xl p-4 shadow-lg">
-                <p className="text-xs text-gray-400 mb-1">Lines</p>
-                <p className="text-2xl font-bold text-blue-400">{lines}</p>
-              </div>
-            </div>
-
-            {nextPiece && (
-              <div className="bg-[#1a1a25]/60 backdrop-blur-xl border border-white/5 rounded-2xl p-4 shadow-lg">
-                <p className="text-xs text-gray-400 mb-3">Next Piece</p>
-                <div className="flex flex-col items-center justify-center h-20">
-                  {nextPiece.shape.map((row, i) => (
-                    <div key={i} className="flex">
-                      {row.map((cell, j) => (
-                        <div
-                          key={j}
-                          className="w-6 h-6"
-                          style={{
-                            backgroundColor: cell ? nextPiece.color : 'transparent',
-                            border: cell ? '1px solid rgba(255,255,255,0.15)' : 'none',
-                            boxShadow: cell ? `0 0 8px ${nextPiece.color}` : 'none',
-                          }}
-                        />
-                      ))}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <div className="flex gap-2">
-              <button
-                onClick={() => setMusicOn(!musicOn)}
-                className={`flex-1 flex items-center justify-center gap-1 backdrop-blur-xl border rounded-xl px-2 py-2 text-xs transition ${musicOn ? 'bg-purple-500/20 border-purple-500/40 text-purple-300' : 'bg-[#1a1a25]/60 border-gray-800 text-gray-500'}`}
-              >
-                {musicOn ? <Volume2 size={14} /> : <VolumeX size={14} />} Music
-              </button>
-              <button
-                onClick={() => setSoundOn(!soundOn)}
-                className={`flex-1 flex items-center justify-center gap-1 backdrop-blur-xl border rounded-xl px-2 py-2 text-xs transition ${soundOn ? 'bg-purple-500/20 border-purple-500/40 text-purple-300' : 'bg-[#1a1a25]/60 border-gray-800 text-gray-500'}`}
-              >
-                {soundOn ? <Volume2 size={14} /> : <VolumeX size={14} />} SFX
-              </button>
-            </div>
-
-            <button
-              onClick={() => setPaused(!paused)}
-              disabled={!started || gameOver}
-              className="flex items-center justify-center gap-2 bg-[#1a1a25]/60 backdrop-blur-xl border border-white/5 px-4 py-3 rounded-xl text-sm text-gray-300 hover:border-purple-500/40 transition disabled:opacity-40"
-            >
-              {paused ? <Play size={16} /> : <Pause size={16} />}
-              {paused ? 'Resume' : 'Pause'}
-            </button>
-
-            <button
-              onClick={startGame}
-              className="flex items-center justify-center gap-2 bg-gradient-to-r from-purple-500 to-pink-600 px-4 py-3 rounded-xl text-sm text-white font-semibold hover:opacity-90 transition shadow-lg shadow-purple-500/20"
-            >
-              <RotateCcw size={16} />
-              {started ? 'Restart' : 'Start'}
-            </button>
-          </div>
+        <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
+          <div className="h-full bg-gradient-to-r from-purple-500 to-pink-500 transition-all" style={{ width: `${(hud.lines % 10) * 10}%` }} />
         </div>
-
       </div>
 
-      <style jsx>{`
-        @keyframes shake {
-          0%, 100% { transform: translateX(0); }
-          25% { transform: translateX(-4px); }
-          75% { transform: translateX(4px); }
-        }
-      `}</style>
+      <div className="flex items-center justify-between text-xs text-gray-400">
+        <button className={chip} onClick={(e) => { hold(); e.currentTarget.blur() }}>Hold <Mini type={hud.hold} /></button>
+        <div className="flex items-center gap-2">Next {hud.queue.map((t, i) => <Mini key={i} type={t} />)}</div>
+      </div>
+
+      <div className="relative self-center">
+        <canvas
+          ref={canvasRef}
+          width={COLS * S}
+          height={ROWS * S}
+          onPointerDown={swipeStart}
+          onPointerMove={swipeMove}
+          onPointerUp={swipeEnd}
+          onPointerCancel={() => { swipe.current = null }}
+          className="block rounded-xl border border-purple-500/40 touch-none aspect-[1/2] h-[calc(100dvh-340px)] min-h-[300px] max-h-[600px]"
+        />
+        {hud.status !== 'playing' && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 rounded-xl bg-black/80 text-center p-4">
+            <p className="text-2xl font-bold text-white">
+              {hud.status === 'ready' ? 'Tetris' : hud.status === 'paused' ? 'Paused' : hud.newBest ? 'New best!' : 'Game over'}
+            </p>
+            {hud.status === 'over' && <p className="text-gray-300">{hud.score.toLocaleString()} points, {hud.lines} lines</p>}
+            <button
+              onClick={(e) => { e.currentTarget.blur(); if (hud.status === 'paused') togglePause(); else start() }}
+              className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-purple-500 to-pink-600 px-6 py-3 font-semibold text-white"
+            >
+              {hud.status === 'over' ? <RotateCcw size={16} /> : <Play size={16} />}
+              {hud.status === 'ready' ? 'Start game' : hud.status === 'paused' ? 'Resume' : 'Play again'}
+            </button>
+          </div>
+        )}
+      </div>
+
+      <div className="grid grid-cols-5 gap-2 md:pointer-fine:hidden">
+        <button aria-label="Move left" className={btn} {...press(left, true)}>←</button>
+        <button aria-label="Move right" className={btn} {...press(right, true)}>→</button>
+        <button aria-label="Rotate" className={btn} {...press(rotate)}>↻</button>
+        <button aria-label="Soft drop" className={btn} {...press(softDrop, true)}>↓</button>
+        <button aria-label="Hard drop" className={`${btn} !text-sm !bg-pink-500/30`} {...press(hardDrop)}>Drop</button>
+      </div>
+
+      <p className="hidden md:block text-center text-xs text-gray-500">
+        Arrows to move and rotate, Space to drop, C to hold, P to pause
+      </p>
     </div>
   )
 }
