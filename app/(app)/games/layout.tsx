@@ -2,8 +2,9 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { Suspense } from 'react'
 
-export default function GamesLayout({ children }: { children: React.ReactNode }) {
+function GamesLayoutContent({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
 
   return (
@@ -18,5 +19,13 @@ export default function GamesLayout({ children }: { children: React.ReactNode })
       )}
       {children}
     </>
+  )
+}
+
+export default function GamesLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <Suspense fallback={null}>
+      <GamesLayoutContent>{children}</GamesLayoutContent>
+    </Suspense>
   )
 }
