@@ -1,7 +1,8 @@
-﻿import Sidebar from '@/components/Sidebar'
+import Sidebar from '@/components/Sidebar'
 import Backdrop from '@/components/Backdrop'
 import Footer from '@/components/Footer'
 import MiniMusicWidget from '@/components/MiniMusicWidget'
+import { Suspense } from 'react'
 import { MusicPlayerProvider } from '@/components/MusicPlayerProvider'
 
 export default function AppLayout({
@@ -21,7 +22,7 @@ export default function AppLayout({
           </main>
           <Footer />
         </div>
-        <MiniMusicWidget />
+        <Suspense fallback={null}><MiniMusicWidget /></Suspense>
       </div>
     </MusicPlayerProvider>
   )
