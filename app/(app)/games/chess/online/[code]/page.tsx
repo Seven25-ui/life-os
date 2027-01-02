@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 
 import { createClient } from '@/lib/supabase'
 import { useRouter, useParams } from 'next/navigation'
@@ -29,6 +29,11 @@ export default function OnlineChessGame() {
   const [profiles, setProfiles] = useState<Record<string, { display_name: string | null; avatar_url: string | null }>>({})
 
   const [online, setOnline] = useState<string[]>([])
+
+  const [now, setNow] = useState(Date.now())
+  const [confirmResign, setConfirmResign] = useState(false)
+  const [friends, setFriends] = useState<{ id: string; display_name: string | null }[]>([])
+  const [invited, setInvited] = useState<string[]>([])
 
   const channelRef = useRef<any>(null)
 
@@ -70,6 +75,7 @@ export default function OnlineChessGame() {
       setLoading(false)
 
       const sync = (row: any) => {
+        setMyColor(row.white_player_id === user.id ? 'white' : 'black')
         setGame(row)
         chess.load(row.fen)
         setFen(row.fen)
@@ -150,13 +156,79 @@ export default function OnlineChessGame() {
           <p className="text-sm font-semibold text-white">{name}</p>
           <p className="text-xs text-gray-500">{label}</p>
         </div>
+        {game?.time_limit && (
+          <span className="ml-auto font-mono text-lg text-white">
+            {(() => {
+              const s = Math.ceil(timeLeft(id && id === blackId ? 'black' : 'white') / 1000)
+              return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+            })()}
+          </span>
+        )}
         {theirTurn && (
-          <span className="ml-auto text-sm text-purple-300 animate-pulse">
+          <span className={`${game?.time_limit ? 'ml-3' : 'ml-auto'} text-sm text-purple-300 animate-pulse`}>
             {id === userId ? 'Your turn' : isOnline ? 'Thinking...' : 'Away'}
           </span>
         )}
       </div>
     )
+  }
+
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 500)
+    return () => clearInterval(t)
+  }, [])
+
+  useEffect(() => {
+    if (status !== 'waiting' || !userId) return
+    supabase.from('profiles').select('id, display_name').neq('id', userId).limit(20).then(({ data }) => setFriends(data || []))
+  }, [status, userId, supabase])
+
+  const timeLeft = (color: 'white' | 'black') => {
+    const ms = game?.[`${color}_ms`] ?? 0
+    const running = status === 'playing' && game?.turn_started_at && (fen.split(' ')[1] === 'w') === (color === 'white')
+    return Math.max(0, ms - (running ? now - new Date(game.turn_started_at).getTime() : 0))
+  }
+
+  const finish = async (winner: 'white' | 'black') => {
+    const { data } = await supabase.from('chess_games')
+      .update({ status: 'finished', winner, turn_started_at: null })
+      .eq('code', code).eq('status', 'playing').select()
+    if (data?.[0]) { setGame(data[0]); setStatus('finished') }
+  }
+
+  const flagged = status === 'playing' && game?.time_limit
+    ? timeLeft('white') === 0 ? 'black' : timeLeft('black') === 0 ? 'white' : null
+    : null
+  useEffect(() => {
+    if (flagged) finish(flagged)
+  }, [flagged])
+
+  const rematch = async () => {
+    const ms = game.time_limit ? game.time_limit * 60000 : null
+    const { data } = await supabase.from('chess_games')
+      .update({
+        fen: new Chess().fen(), status: 'playing', winner: null, last_move: null, turn_started_at: null,
+        white_ms: ms, black_ms: ms, white_player_id: game.black_player_id, black_player_id: game.white_player_id,
+      })
+      .eq('code', code).eq('status', 'finished').select()
+    if (!data?.length) toast.error('Wala na-rematch')
+  }
+
+  const callPush = async (path: string, body: object) => {
+    const { data } = await supabase.auth.getSession()
+    await fetch(path, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${data.session?.access_token}`, 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    }).catch(() => {})
+  }
+
+  const invite = async (id: string) => {
+    const content = `Dula ta og chess! Code: ${code} ${window.location.href}`
+    const { data, error } = await supabase.from('messages').insert({ recipient_id: id, content }).select().single()
+    if (error) { toast.error('Wala na-send ang invite'); return }
+    setInvited((old) => [...old, id])
+    callPush('/api/push', { messageId: data.id })
   }
 
   const applyMove = async (from: string, to: string) => {
@@ -191,9 +263,12 @@ export default function OnlineChessGame() {
       newStatus = 'finished'
     }
 
+    const mine = `${turn}_ms`
+    const clock = game.time_limit ? { [mine]: Math.round(timeLeft(turn)), turn_started_at: new Date().toISOString() } : {}
+
     const { data: saved, error } = await supabase
       .from('chess_games')
-      .update({ fen: newFen, status: newStatus, winner, updated_at: new Date().toISOString() })
+      .update({ fen: newFen, status: newStatus, winner, last_move: from + to, ...clock, updated_at: new Date().toISOString() })
       .eq('code', code)
       .select()
 
@@ -202,7 +277,10 @@ export default function OnlineChessGame() {
       setFen(oldFen)
       toast.error('Failed to sync move')
     } else {
+      setGame(saved[0])
       setStatus(newStatus)
+      const opponent = turn === 'white' ? blackId : whiteId
+      if (opponent && !online.includes(opponent)) callPush('/api/push/turn', { code })
     }
     return true
   }
@@ -240,6 +318,8 @@ export default function OnlineChessGame() {
   }
 
   const board = chess.board()
+  const targets: string[] = selected ? chess.moves({ square: selected as any, verbose: true }).map((m) => m.to) : []
+  const last: string[] = game?.last_move ? [game.last_move.slice(0, 2), game.last_move.slice(2, 4)] : []
   const squares = board.flatMap((row, y) =>
     row.map((p, x) => ({ p, x, y, sq: `${FILES[x]}${8 - y}` }))
   )
@@ -273,7 +353,7 @@ export default function OnlineChessGame() {
             You play <span className="font-bold text-white capitalize">{myColor}</span>
           </p>
           <p className="text-sm text-gray-400">
-            {status === 'finished' ? 'Game over' : chess.turn() === 'w' ? 'White to move' : 'Black to move'}
+            {status === 'finished' ? (game?.winner ? `${game.winner === 'white' ? 'White' : 'Black'} wins` : 'Draw') : chess.turn() === 'w' ? 'White to move' : 'Black to move'}
           </p>
         </div>
 
@@ -282,7 +362,7 @@ export default function OnlineChessGame() {
         <div className="grid grid-cols-8 w-full max-w-[480px] mx-auto overflow-hidden rounded-xl">
           {displaySquares.map(({ p, x, y, sq }) => {
             const isSelected = selected === sq
-            const bg = isSelected ? '#a855f7' : (x + y) % 2 ? '#b58863' : '#f0d9b5'
+            const bg = isSelected ? '#a855f7' : last.includes(sq) ? '#cdd26a' : (x + y) % 2 ? '#b58863' : '#f0d9b5'
             return (
               <button
                 key={sq}
@@ -290,6 +370,9 @@ export default function OnlineChessGame() {
                 className="relative flex items-center justify-center aspect-square text-3xl sm:text-4xl"
                 style={{ background: bg }}
               >
+                {targets.includes(sq) && (
+                  <span className={`absolute rounded-full pointer-events-none ${p ? 'inset-1 border-4 border-black/30' : 'w-1/4 h-1/4 bg-black/30'}`} />
+                )}
                 {p && (
                   <span style={{ color: p.color === 'w' ? '#fff' : '#111', textShadow: p.color === 'w' ? '0 0 2px #000' : '0 0 1px #fff' }}>
                     {GLYPH[p.type] + '\uFE0E'}
@@ -301,6 +384,32 @@ export default function OnlineChessGame() {
         </div>
 
         {playerCard(myColor === 'white' ? whiteId : blackId, myColor === 'white' ? 'You · White' : 'You · Black')}
+
+        {status === 'playing' && (
+          <button
+            onClick={() => confirmResign ? (setConfirmResign(false), finish(myColor === 'white' ? 'black' : 'white')) : setConfirmResign(true)}
+            className="w-full mt-2 py-2 rounded-xl border border-red-500/40 text-red-300 text-sm"
+          >
+            {confirmResign ? 'Sigurado ka? I-click usab' : 'Resign'}
+          </button>
+        )}
+        {status === 'finished' && (
+          <button onClick={rematch} className="w-full mt-2 py-2 rounded-xl bg-purple-600 text-white text-sm font-semibold">
+            Rematch (baylo og kolor)
+          </button>
+        )}
+        {status === 'waiting' && friends.length > 0 && (
+          <div className="mt-3">
+            <p className="text-xs text-gray-500 mb-2">I-invite gikan sa Messages</p>
+            <div className="flex flex-wrap gap-2">
+              {friends.map((f) => (
+                <button key={f.id} onClick={() => invite(f.id)} disabled={invited.includes(f.id)} className="px-3 py-1.5 rounded-xl bg-purple-500/20 text-purple-200 text-sm disabled:opacity-50">
+                  {invited.includes(f.id) ? '✓ ' : ''}{f.display_name || 'Player'}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   )

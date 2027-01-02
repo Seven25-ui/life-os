@@ -11,6 +11,7 @@ export default function OnlineChessLobby() {
   const [creating, setCreating] = useState(false)
   const [joining, setJoining] = useState(false)
   const [user, setUser] = useState<any>(null)
+  const [minutes, setMinutes] = useState(0)
   const router = useRouter()
   const supabase = createClient()
 
@@ -34,7 +35,7 @@ export default function OnlineChessLobby() {
     const newCode = generateCode()
 
     const { error } = await supabase.from('chess_games').insert([
-      { code: newCode, white_player_id: user.id, status: 'waiting' }
+      { code: newCode, white_player_id: user.id, status: 'waiting', time_limit: minutes || null, white_ms: minutes ? minutes * 60000 : null, black_ms: minutes ? minutes * 60000 : null }
     ])
 
     if (error) {
@@ -113,6 +114,11 @@ export default function OnlineChessLobby() {
         <div className="bg-[#1a1a25]/60 backdrop-blur-xl border border-white/5 rounded-2xl p-6">
           <h2 className="text-lg font-semibold text-white mb-2">Create New Game</h2>
           <p className="text-sm text-gray-400 mb-4">You play as White. Share the code with your friend.</p>
+          <select value={minutes} onChange={(e) => setMinutes(Number(e.target.value))} className="w-full mb-3 bg-[#0f0f17] border border-gray-700 p-3 rounded-xl text-white text-sm">
+            <option value={0}>Walay timer</option>
+            <option value={5}>5 minutos</option>
+            <option value={10}>10 minutos</option>
+          </select>
           <button
             onClick={createGame}
             disabled={creating}
