@@ -26,6 +26,8 @@ export default function OnlineChessGame() {
   const [status, setStatus] = useState('waiting')
   const [selected, setSelected] = useState<string | null>(null)
 
+  const [profiles, setProfiles] = useState<Record<string, { display_name: string | null; avatar_url: string | null }>>({})
+
   const channelRef = useRef<any>(null)
 
   useEffect(() => {
@@ -66,6 +68,7 @@ export default function OnlineChessGame() {
       setLoading(false)
 
       const sync = (row: any) => {
+        setGame(row)
         chess.load(row.fen)
         setFen(row.fen)
         setStatus(row.status)
@@ -94,6 +97,37 @@ export default function OnlineChessGame() {
       if (channelRef.current) supabase.removeChannel(channelRef.current)
     }
   }, [code, router, supabase, chess])
+
+  const whiteId: string | undefined = game?.white_player_id
+  const blackId: string | undefined = game?.black_player_id
+
+  useEffect(() => {
+    const ids = [whiteId, blackId].filter(Boolean) as string[]
+    if (!ids.length) return
+    supabase.from('profiles').select('id, display_name, avatar_url').in('id', ids).then(({ data }) => {
+      if (data) setProfiles(Object.fromEntries(data.map((p: any) => [p.id, p])))
+    })
+  }, [whiteId, blackId, supabase])
+
+  const playerCard = (id: string | undefined, label: string) => {
+    const person = id ? profiles[id] : undefined
+    const name = !id ? 'Waiting...' : person?.display_name || 'Player'
+    return (
+      <div className="flex items-center gap-3 py-2">
+        {person?.avatar_url ? (
+          <img src={person.avatar_url} alt="" className="w-10 h-10 rounded-full object-cover border border-purple-500/40" />
+        ) : (
+          <div className="w-10 h-10 rounded-full bg-purple-500/20 flex items-center justify-center text-purple-300 font-bold">
+            {id ? name.charAt(0).toUpperCase() : '?'}
+          </div>
+        )}
+        <div>
+          <p className="text-sm font-semibold text-white">{name}</p>
+          <p className="text-xs text-gray-500">{label}</p>
+        </div>
+      </div>
+    )
+  }
 
   const applyMove = async (from: string, to: string) => {
     if (status !== 'playing' || !myColor) {
@@ -213,6 +247,8 @@ export default function OnlineChessGame() {
           </p>
         </div>
 
+        {playerCard(myColor === 'white' ? blackId : whiteId, myColor === 'white' ? 'Opponent · Black' : 'Opponent · White')}
+
         <div className="grid grid-cols-8 w-full max-w-[480px] mx-auto overflow-hidden rounded-xl">
           {displaySquares.map(({ p, x, y, sq }) => {
             const isSelected = selected === sq
@@ -233,6 +269,8 @@ export default function OnlineChessGame() {
             )
           })}
         </div>
+
+        {playerCard(myColor === 'white' ? whiteId : blackId, myColor === 'white' ? 'You · White' : 'You · Black')}
       </div>
     </div>
   )
