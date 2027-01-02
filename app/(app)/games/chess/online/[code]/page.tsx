@@ -45,7 +45,7 @@ export default function OnlineChessGame() {
       if (!user) { router.push('/login'); return }
       setUser(user)
 
-      const { data, error } = await supabase
+      let { data, error } = await supabase
         .from('chess_games')
         .select('*')
         .eq('code', code)
@@ -57,6 +57,18 @@ export default function OnlineChessGame() {
         toast.error('Game not found')
         router.push('/games/chess/online')
         return
+      }
+
+      // opening the link of a waiting game joins it as Black
+      if (data.status === 'waiting' && !data.black_player_id && data.white_player_id !== user.id) {
+        const { data: joined } = await supabase
+          .from('chess_games')
+          .update({ black_player_id: user.id, status: 'playing', updated_at: new Date().toISOString() })
+          .eq('code', code)
+          .eq('status', 'waiting')
+          .select()
+        if (cancelled) return
+        if (joined?.[0]) data = joined[0]
       }
 
       setGame(data)

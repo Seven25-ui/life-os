@@ -518,7 +518,13 @@ export default function MessagesPage() {
                         )}
                         {m.content && (
                         <p className={`rounded-3xl px-4 py-2.5 text-[15px] whitespace-pre-wrap break-words shadow-md ${mine ? 'text-white' : 'text-gray-100 border border-white/10 backdrop-blur'} ${last ? (mine ? 'rounded-br-md' : 'rounded-bl-md') : ''}`}
-                          style={{ background: mine ? theme.bubble : theme.other }}>{m.content}</p>
+                          style={{ background: mine ? theme.bubble : theme.other }}>{m.content}
+                            {m.content.match(/\/games\/chess\/online\/[A-Z0-9]{5}\b/) && (
+                              <Link href={m.content.match(/\/games\/chess\/online\/[A-Z0-9]{5}\b/)![0]} className="mt-2 block rounded-xl bg-white/20 px-4 py-2 text-center font-semibold">
+                                ♟ {mine ? 'Open game' : 'Join game'}
+                              </Link>
+                            )}
+                          </p>
                         )}
                         </div>
                         {(mine || !isBlocked) && (
