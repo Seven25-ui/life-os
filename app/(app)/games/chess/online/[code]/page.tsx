@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 
 import { createClient } from '@/lib/supabase'
 import { useRouter, useParams } from 'next/navigation'
@@ -287,7 +287,7 @@ export default function OnlineChessGame() {
               <button
                 key={sq}
                 onClick={() => onSquareClick(sq)}
-                className="relative flex items-center justify-center aspect-square text-4xl"
+                className="relative flex items-center justify-center aspect-square text-3xl sm:text-4xl"
                 style={{ background: bg }}
               >
                 {p && (
