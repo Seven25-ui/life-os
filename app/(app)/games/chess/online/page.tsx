@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 
 import { createClient } from '@/lib/supabase'
 import { useRouter } from 'next/navigation'
@@ -75,12 +75,13 @@ export default function OnlineChessLobby() {
       return
     }
 
-    const { error: updateError } = await supabase
+    const { data: joined, error: updateError } = await supabase
       .from('chess_games')
       .update({ black_player_id: user.id, status: 'playing', updated_at: new Date().toISOString() })
       .eq('code', game.code)
+      .select()
 
-    if (updateError) {
+    if (updateError || !joined?.length) {
       toast.error('Failed to join game')
       setJoining(false)
       return

@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 
 import { createClient } from '@/lib/supabase'
 import { useRouter, useParams } from 'next/navigation'
@@ -29,6 +29,8 @@ export default function OnlineChessGame() {
   const channelRef = useRef<any>(null)
 
   useEffect(() => {
+    let cancelled = false
+
     const init = async () => {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) { router.push('/login'); return }
@@ -39,6 +41,8 @@ export default function OnlineChessGame() {
         .select('*')
         .eq('code', code)
         .single()
+
+      if (cancelled) return
 
       if (error || !data) {
         toast.error('Game not found')
@@ -61,22 +65,32 @@ export default function OnlineChessGame() {
       chess.load(data.fen)
       setLoading(false)
 
+      const sync = (row: any) => {
+        chess.load(row.fen)
+        setFen(row.fen)
+        setStatus(row.status)
+        setSelected(null)
+      }
+
       channelRef.current = supabase
-        .channel(`chess-${code}`)
+        .channel(`chess-${code}-${Date.now()}`)
         .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'chess_games', filter: `code=eq.${code}` }, (payload) => {
           const updated = payload.new as any
-          setFen(updated.fen)
-          setStatus(updated.status)
-          chess.load(updated.fen)
+          sync(updated)
           if (updated.status === 'finished' && updated.winner) {
             toast.success(`${updated.winner === 'white' ? 'White' : 'Black'} wins!`)
           }
         })
-        .subscribe()
+        .subscribe(async (state) => {
+          if (state !== 'SUBSCRIBED') return
+          const { data: latest } = await supabase.from('chess_games').select('*').eq('code', code).single()
+          if (latest && !cancelled) sync(latest)
+        })
     }
     init()
 
     return () => {
+      cancelled = true
       if (channelRef.current) supabase.removeChannel(channelRef.current)
     }
   }, [code, router, supabase, chess])
@@ -100,6 +114,7 @@ export default function OnlineChessGame() {
     }
 
     const newFen = chess.fen()
+    const oldFen = fen
     setFen(newFen)
     setSelected(null)
 
@@ -112,12 +127,19 @@ export default function OnlineChessGame() {
       newStatus = 'finished'
     }
 
-    const { error } = await supabase
+    const { data: saved, error } = await supabase
       .from('chess_games')
       .update({ fen: newFen, status: newStatus, winner, updated_at: new Date().toISOString() })
       .eq('code', code)
+      .select()
 
-    if (error) toast.error('Failed to sync move')
+    if (error || !saved?.length) {
+      chess.load(oldFen)
+      setFen(oldFen)
+      toast.error('Failed to sync move')
+    } else {
+      setStatus(newStatus)
+    }
     return true
   }
 

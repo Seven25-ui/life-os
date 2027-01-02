@@ -15,7 +15,7 @@ export default function AppLayout({
       <div id="app-shell" className="min-h-screen bg-[#0f0f17] relative overflow-hidden">
         <Backdrop fixed />
 
-        <Sidebar />
+        <Suspense fallback={null}><Sidebar /></Suspense>
         <div className="md:ml-64 flex flex-col min-h-screen relative">
           <main className="flex-1 p-4 md:p-8 pt-16 md:pt-8">
             {children}

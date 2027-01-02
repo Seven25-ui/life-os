@@ -3,7 +3,7 @@
 import { usePathname } from 'next/navigation'
 import { Music, Play, Pause, SkipBack, SkipForward, Maximize2, Shuffle, Repeat, Repeat1, Volume2 } from 'lucide-react'
 import { useMusic } from './MusicPlayerProvider'
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 
 function getYouTubeId(url: string): string | null {
   try {
@@ -25,7 +25,7 @@ const formatTime = (sec: number) => {
 
 export default function MiniMusicWidget() {
   const pathname = usePathname()
-  const [isMinimized, setIsMinimized] = useState(true)
+  const [isMinimized, setIsMinimized] = useState(true); const [mounted, setMounted] = useState(false); useEffect(() => setMounted(true), [])
   const {
     tracks, currentIndex, isPlaying, isShuffle, isRepeat, progress, duration, volume,
     togglePlay, nextTrack, prevTrack, setIsShuffle, setIsRepeat, setProgress, setVolume, currentTrack
@@ -34,7 +34,7 @@ export default function MiniMusicWidget() {
   const progressRef = useRef<HTMLInputElement>(null)
   const volumeRef = useRef<HTMLInputElement>(null)
 
-  if (pathname === '/music' || tracks.length === 0 || !currentTrack) return null
+  if (!mounted || pathname === '/music' || tracks.length === 0 || !currentTrack) return null
 
   const ytId = currentTrack.source === 'youtube' ? getYouTubeId(currentTrack.audio_url) : null
   const cover = ytId ? `https://img.youtube.com/vi/${ytId}/default.jpg` : currentTrack.cover_url
