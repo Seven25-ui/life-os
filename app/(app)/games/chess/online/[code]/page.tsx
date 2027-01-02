@@ -1,5 +1,6 @@
 'use client'
 
+import { useOnlineUsers } from '@/components/OnlineUsersProvider'
 import { createClient } from '@/lib/supabase'
 import { useRouter, useParams } from 'next/navigation'
 import { useEffect, useState, useRef } from 'react'
@@ -32,7 +33,8 @@ export default function OnlineChessGame() {
 
   const [now, setNow] = useState(Date.now())
   const [confirmResign, setConfirmResign] = useState(false)
-  const [friends, setFriends] = useState<{ id: string; display_name: string | null }[]>([])
+  const [friends, setFriends] = useState<{ id: string; display_name: string | null; avatar_url: string | null }[]>([])
+  const appOnline = useOnlineUsers()
   const [invited, setInvited] = useState<string[]>([])
 
   const channelRef = useRef<any>(null)
@@ -192,7 +194,7 @@ export default function OnlineChessGame() {
 
   useEffect(() => {
     if (status !== 'waiting' || !userId) return
-    supabase.from('profiles').select('id, display_name').neq('id', userId).limit(20).then(({ data }) => setFriends(data || []))
+    supabase.from('profiles').select('id, display_name, avatar_url').neq('id', userId).limit(100).then(({ data }) => setFriends(data || []))
   }, [status, userId, supabase])
 
   const timeLeft = (color: 'white' | 'black') => {
@@ -412,12 +414,25 @@ export default function OnlineChessGame() {
         )}
         {status === 'waiting' && friends.length > 0 && (
           <div className="mt-3">
-            <p className="text-xs text-gray-500 mb-2">I-invite gikan sa Messages</p>
-            <div className="flex flex-wrap gap-2">
-              {friends.map((f) => (
-                <button key={f.id} onClick={() => invite(f.id)} disabled={invited.includes(f.id)} className="px-3 py-1.5 rounded-xl bg-purple-500/20 text-purple-200 text-sm disabled:opacity-50">
-                  {invited.includes(f.id) ? '✓ ' : ''}{f.display_name || 'Player'}
-                </button>
+            <p className="text-xs text-gray-500 mb-2">I-invite (online una)</p>
+            <div className="max-h-64 overflow-y-auto space-y-2">
+              {[...friends].sort((a, b) => Number(appOnline.includes(b.id)) - Number(appOnline.includes(a.id))).map((f) => (
+                <div key={f.id} className="flex items-center gap-3">
+                  <div className="relative shrink-0">
+                    {f.avatar_url ? (
+                      <img src={f.avatar_url} alt="" className="w-9 h-9 rounded-full object-cover" />
+                    ) : (
+                      <div className="w-9 h-9 rounded-full bg-purple-500/20 flex items-center justify-center text-purple-300 font-bold">
+                        {(f.display_name || 'P').charAt(0).toUpperCase()}
+                      </div>
+                    )}
+                    <span className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-[#1a1a25] ${appOnline.includes(f.id) ? 'bg-green-500' : 'bg-gray-500'}`} />
+                  </div>
+                  <p className="flex-1 min-w-0 truncate text-sm text-white">{f.display_name || 'Player'}</p>
+                  <button onClick={() => invite(f.id)} disabled={invited.includes(f.id)} className="px-3 py-1.5 rounded-xl bg-purple-500/20 text-purple-200 text-sm disabled:opacity-50">
+                    {invited.includes(f.id) ? '✓ Na-send' : 'Invite'}
+                  </button>
+                </div>
               ))}
             </div>
           </div>

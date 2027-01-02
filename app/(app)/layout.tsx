@@ -1,3 +1,4 @@
+import OnlineUsersProvider from '@/components/OnlineUsersProvider'
 import Sidebar from '@/components/Sidebar'
 import Backdrop from '@/components/Backdrop'
 import Footer from '@/components/Footer'
@@ -11,6 +12,7 @@ export default function AppLayout({
   children: React.ReactNode
 }) {
   return (
+    <OnlineUsersProvider>
     <MusicPlayerProvider>
       <div id="app-shell" className="min-h-screen bg-[#0f0f17] relative overflow-hidden">
         <Backdrop fixed />
@@ -25,5 +27,6 @@ export default function AppLayout({
         <Suspense fallback={null}><MiniMusicWidget /></Suspense>
       </div>
     </MusicPlayerProvider>
+    </OnlineUsersProvider>
   )
 }
