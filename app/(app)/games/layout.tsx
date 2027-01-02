@@ -9,7 +9,7 @@ function GamesLayoutContent({ children }: { children: React.ReactNode }) {
 
   return (
     <>
-      {pathname !== '/games' && (
+      {pathname !== '/games' && !pathname.startsWith('/games/chess/online') && (
         <Link
           href="/games"
           className="inline-block mb-3 rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-sm text-gray-200 hover:border-purple-500/50"
