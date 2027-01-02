@@ -28,6 +28,8 @@ export default function OnlineChessGame() {
 
   const [profiles, setProfiles] = useState<Record<string, { display_name: string | null; avatar_url: string | null }>>({})
 
+  const [online, setOnline] = useState<string[]>([])
+
   const channelRef = useRef<any>(null)
 
   useEffect(() => {
@@ -109,11 +111,27 @@ export default function OnlineChessGame() {
     })
   }, [whiteId, blackId, supabase])
 
+  const userId: string | undefined = user?.id
+
+  useEffect(() => {
+    if (!userId) return
+    const room = supabase.channel(`presence-chess-${code}`, { config: { presence: { key: userId } } })
+    room
+      .on('presence', { event: 'sync' }, () => setOnline(Object.keys(room.presenceState())))
+      .subscribe(async (state) => {
+        if (state === 'SUBSCRIBED') await room.track({ at: Date.now() })
+      })
+    return () => { supabase.removeChannel(room) }
+  }, [userId, code, supabase])
+
   const playerCard = (id: string | undefined, label: string) => {
     const person = id ? profiles[id] : undefined
     const name = !id ? 'Waiting...' : person?.display_name || 'Player'
+    const isOnline = !!id && online.includes(id)
+    const theirTurn = !!id && status === 'playing' && (chess.turn() === 'w' ? whiteId : blackId) === id
     return (
       <div className="flex items-center gap-3 py-2">
+        <div className="relative shrink-0">
         {person?.avatar_url ? (
           <img src={person.avatar_url} alt="" className="w-10 h-10 rounded-full object-cover border border-purple-500/40" />
         ) : (
@@ -121,10 +139,22 @@ export default function OnlineChessGame() {
             {id ? name.charAt(0).toUpperCase() : '?'}
           </div>
         )}
+        {id && (
+          <span
+            title={isOnline ? 'Online' : 'Offline'}
+            className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-[#1a1a25] ${isOnline ? 'bg-green-500' : 'bg-gray-500'}`}
+          />
+        )}
+        </div>
         <div>
           <p className="text-sm font-semibold text-white">{name}</p>
           <p className="text-xs text-gray-500">{label}</p>
         </div>
+        {theirTurn && (
+          <span className="ml-auto text-sm text-purple-300 animate-pulse">
+            {id === userId ? 'Your turn' : isOnline ? 'Thinking...' : 'Away'}
+          </span>
+        )}
       </div>
     )
   }
